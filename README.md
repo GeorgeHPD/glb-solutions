@@ -70,6 +70,8 @@ Na barra lateral, escolha **Claro**, **Escuro** ou **Sistema**. A preferência f
 
 Administradores podem abrir **Desempenho do servidor**. O painel consulta o servidor a cada cinco segundos enquanto estiver visível. Mostra CPU, RAM, disco, temperatura quando disponível, tempo ligado, resolução, FPS processados por câmera e filas de envio. Os indicadores do Ollama separam quedas e veículos e resumem as últimas 100 consultas de cada tipo desde a inicialização. A revisão de quedas usa uma fila curta e descarta tarefas que aguardaram mais de dez segundos antes de iniciar.
 
+Sem espectadores, a câmera gera prévias JPEG a cada meio segundo. A análise continua na frequência normal e os alertas visuais usam o quadro do evento. Ao abrir a transmissão, a câmera retoma a codificação de cada quadro processado.
+
 O **Top 5** ordena os processos visíveis pelo uso de CPU durante um segundo. A porcentagem considera todos os núcleos. Processos muito breves ou restritos podem faltar. A RAM residente inclui memória compartilhada. O painel não coleta argumentos de execução.
 
 **Volume de dados** mostra o espaço usado dividido pela capacidade do sistema de arquivos que contém os dados. No Linux, o painel tenta localizar os discos associados usando `lsblk`, inclusive em volumes LVM. Um SSD de 1 TB decimal tem aproximadamente 931 GiB. O volume montado pode ser menor. A porcentagem inclui os demais arquivos desse volume. Para conferir no Ubuntu, dentro da pasta do projeto, execute `df -h data` e `lsblk -o NAME,TYPE,SIZE,MOUNTPOINTS`.

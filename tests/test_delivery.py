@@ -33,6 +33,17 @@ class Delivery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.alerts.setup(dict(action="enable_photos",routes=["other"]))
 
+    def test_idle_encoding_keeps_alerts_and_live_streams(self):
+        worker=app.CameraWorker(app.defaults()[1])
+        self.assertTrue(worker.needs_jpeg(10,[]))
+        worker.frame=b"preview"
+        worker.last_jpeg=10
+        self.assertFalse(worker.needs_jpeg(10.1,[("Andando",False)]))
+        self.assertTrue(worker.needs_jpeg(10.1,[("Pessoa",True)]))
+        self.assertTrue(worker.needs_jpeg(10.5,[]))
+        worker.stream_until=13
+        self.assertTrue(worker.needs_jpeg(10.1,[]))
+
     def test_signal_threshold(self):
         worker=app.CameraWorker(app.defaults()[1])
         with patch.object(app,"record_event") as record:

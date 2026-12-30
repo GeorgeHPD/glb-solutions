@@ -297,6 +297,7 @@ class CameraWorker:
     def __init__(self, camera):
         self.camera = camera.copy()
         self.stop_event = threading.Event()
+        self.last_jpeg = self.stream_until = 0
         self.frame = None
         self.frame_ready = threading.Condition(lock)
         self.resolution = ""
@@ -326,6 +327,11 @@ class CameraWorker:
                 if self.stop_event.is_set():
                     return
                 self.check_signal(time.monotonic() - (self.last_frame or started))
+
+    def needs_jpeg(self,now,messages):
+        # Keep analysis at full rate. Only throttle unobserved previews.
+        return (not self.frame or now<self.stream_until or now-self.last_jpeg>=.5
+                or any(alarm for _,alarm in messages))
 
     def check_signal(self, gap):
         if not self.offline and gap >= 60:
@@ -519,18 +525,22 @@ class CameraWorker:
                             cv2.line(image, *points, color, 4)
                             for point in points:
                                 cv2.circle(image, point, 6, color, -1)
-                        ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, camera.get("quality",80)])
-                        jpeg = encoded.tobytes() if ok else None
+                        messages = detector.messages if area else (
+                            [(detector.event, detector.alerted)] if detector.event else [])
+                        ok, jpeg = True, None
+                        if self.needs_jpeg(now,messages):
+                            ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, camera.get("quality",80)])
+                            jpeg = encoded.tobytes() if ok else None
                         if not self.stop_event.is_set():
-                            messages = detector.messages if area else (
-                                [(detector.event, detector.alerted)] if detector.event else [])
                             for message, alarm in messages:
                                 kind = detector.message_kinds.get(message) if area and alarm else None
                                 record_event(camera, message, alarm, jpeg if alarm else None, False, kind)
                         if ok:
                             with lock:
-                                self.frame = jpeg
-                                self.frame_ready.notify_all()
+                                if jpeg:
+                                    self.last_jpeg = now
+                                    self.frame = jpeg
+                                    self.frame_ready.notify_all()
                                 self.status = state
                                 self.motion = motion
                                 self.area_states = detector.area_states if area else {}
@@ -1025,6 +1035,7 @@ def stream(camera_id):
         last = None
         while accounts.lookup(token):
             with worker.frame_ready:
+                worker.stream_until = time.monotonic()+3
                 worker.frame_ready.wait_for(lambda: worker.stop_event.is_set() or
                                             (worker.frame and worker.frame is not last),timeout=1)
                 if worker.stop_event.is_set():
