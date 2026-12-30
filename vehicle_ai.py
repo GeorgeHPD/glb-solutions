@@ -7,11 +7,13 @@ import re
 import threading
 
 import cv2
+from performance import measure
 
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vehicle-ai")
 _slots = threading.BoundedSemaphore(4)
 
 
+@measure("vehicles")
 def describe(photo):
     fields = ("tipo", "marca", "modelo", "cor")
     payload = dict(model="gemma3:4b", stream=False, options={"temperature": 0, "num_predict": 128},

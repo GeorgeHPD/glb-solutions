@@ -20,6 +20,19 @@ class Delivery(unittest.TestCase):
         self.event = dict(camera="Teste",id=1,time="10h",message="Possível queda",
                           alarm=True,simulation=False)
 
+    def test_enable_photos_preserves_filters(self):
+        self.alerts.config=[dict(self.route,name="Test",photos=False),
+                            dict(self.route,name="Other",id="other",enabled=False,photos=False)]
+        def store(routes):
+            self.alerts.config=routes
+        with patch.object(self.alerts,"store",side_effect=store):
+            response=self.alerts.setup(dict(action="enable_photos",routes=["family"]))
+            self.assertEqual([r["photos"] for r in response["routes"]],[True,False])
+            self.assertTrue(response["routes"][0]["falls_only"])
+            self.assertEqual(response["routes"][0]["ids"],[1])
+            with self.assertRaises(ValueError):
+                self.alerts.setup(dict(action="enable_photos",routes=["other"]))
+
     def test_signal_threshold(self):
         worker=app.CameraWorker(app.defaults()[1])
         with patch.object(app,"record_event") as record:

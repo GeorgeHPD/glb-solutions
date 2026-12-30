@@ -132,7 +132,7 @@ class PresenceGuard:
         return False
 
     def summary(self):
-        parts = ["Pessoa não confirmada"]
+        parts = ["Postura incerta" if self.people else "Nenhuma pessoa detectada"]
         if self.vehicles:
             n = len(self.vehicles)
             parts.append("1 veículo" if n == 1 else f"{n} veículos")
@@ -273,7 +273,7 @@ class FallDetector:
             self.slide = None
         if torso is None:
             self.recovery_since = None
-            state = "Corpo fora do quadro" if landmarks else "Pessoa não identificada"
+            state = "Corpo parcialmente visível" if landmarks else "Nenhuma pessoa detectada"
             if face:
                 state = "Rosto visível"
             return self.observe(warning or state, timestamp)
@@ -368,7 +368,7 @@ class FallDetector:
         elif state != self.reported and now - self.since >= 0.65:
             if self.low_since is None and self.slide is None and not self.alerted:
                 self.reported = state
-                if state != "Inclinando":
+                if state not in ("Inclinando", "Nenhuma pessoa detectada", "Corpo parcialmente visível"):
                     self.event = state
         return state
 

@@ -4,13 +4,16 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPException
 import json
+import time
 import threading
+from performance import measure
 
 import cv2
 import numpy as np
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="fall-review")
-_slot = threading.BoundedSemaphore(1)
+_slot = threading.BoundedSemaphore(2)
+_probe_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ollama-status")
 LABEL = "Possível queda · IA local"
 _FIELDS = ("pessoa", "descida_abrupta", "terminou_no_chao", "incerto")
 
@@ -41,11 +44,12 @@ def model_status(now):
     global _probe, _probe_time
     with _probe_lock:
         if _probe is None or (_probe.done() and now-_probe_time>=60):
-            _probe = _executor.submit(check_model)
+            _probe = _probe_executor.submit(check_model)
             _probe_time = now
         return _probe.result() if _probe.done() else "Verificando Ollama…"
 
 
+@measure("falls")
 def classify(frames):
     # One composite keeps chronological order on single-image vision models.
     grid = np.vstack((np.hstack(frames[:2]), np.hstack(frames[2:])))
@@ -78,6 +82,12 @@ def classify(frames):
         conn.close()
 
 
+def classify_recent(frames, queued_at):
+    if time.monotonic()-queued_at>10:
+        return None
+    return classify(frames)
+
+
 class Review:
     def __init__(self):
         self.samples = deque(maxlen=4)
@@ -94,6 +104,8 @@ class Review:
         if detector.alerted:
             self.next_check = now + 5
             self.samples.clear()
+            if self.future is not None:
+                self.future.cancel()
             self.future = self.photo = None
             self.alert_until = -1
             self.status = "Alerta do detector de postura"
@@ -120,7 +132,7 @@ class Review:
                 self.status = "Ollama · inconclusivo" if verdict is None else "Ollama · sem indício adicional"
         if now>=self.alert_until and self.status in (LABEL,"Alerta do detector de postura"):
             self.status = "Ollama · aguardando movimento"
-        if now >= self.next_check and self.status.startswith("Ollama indisponível"):
+        if now >= self.next_check and self.status.startswith(("Ollama indisponível","Ollama ocupado")):
             self.status = "Ollama · aguardando movimento"
         if now < self.next_check:
             return
@@ -147,13 +159,14 @@ class Review:
             return
         if not _slot.acquire(False):
             self.status = "Ollama ocupado · detector de postura ativo"
+            self.next_check = now+.7
             return
         try:
             ok,jpeg = cv2.imencode(".jpg", image)
             if not ok:
                 raise ValueError
             self.photo = jpeg.tobytes()
-            self.future = _executor.submit(classify,[s[1] for s in self.samples])
+            self.future = _executor.submit(classify_recent,[s[1] for s in self.samples],time.monotonic())
             self.future.add_done_callback(lambda _: _slot.release())
         except (cv2.error,RuntimeError,ValueError):
             _slot.release()

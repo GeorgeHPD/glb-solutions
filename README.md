@@ -64,6 +64,12 @@ Selecione **Câmera USB conectada** para listar dispositivos do sistema e do nav
 
 Webcams do navegador exigem localhost ou HTTPS. O navegador envia quadros ao servidor para análise e a aba precisa permanecer aberta durante a transmissão. Câmeras do sistema são capturadas pela máquina que executa o servidor.
 
+## Tema e desempenho
+
+Na barra lateral, escolha **Claro**, **Escuro** ou **Sistema**. A preferência fica salva no navegador e vale também para a tela de login.
+
+Administradores podem abrir **Desempenho do servidor**. O painel consulta o servidor a cada cinco segundos enquanto estiver visível. Mostra CPU, RAM, disco, temperatura quando disponível, tempo ligado, resolução, FPS processados por câmera e filas de envio. Os indicadores do Ollama separam quedas e veículos e resumem as últimas 100 consultas de cada tipo desde a inicialização. A revisão de quedas usa uma fila curta e descarta tarefas que aguardaram mais de dez segundos antes de iniciar.
+
 ## Grupos, agenda e monitoramento sequencial
 
 Em **Grupos**, escolha um grupo ou **Novo grupo**, informe o nome, marque as câmeras e salve. Desmarque câmeras para deixá-las soltas. Mover de outro grupo pede confirmação. **Desagrupar** mantém as câmeras. A lixeira ao lado de cada câmera remove o cadastro após confirmação e preserva o histórico e as gravações no DVR.
@@ -147,6 +153,10 @@ Na câmera IP ou no canal de DVR ao vivo, clique em **Ouvir câmera**. O som com
 
 ## Telegram
 
+Para receber fotos de todos os alertas de uma câmera, selecione a câmera, escolha **Todos os alertas**, marque **Anexar foto** e ative o destino. Para habilitar imagens em vários destinos existentes, use **Ativar fotos nos destinos ativos**. Confira quem receberá as imagens antes de confirmar. A ação preserva as câmeras e os tipos de ocorrência de cada destino.
+
+Em **Eventos**, administradores podem abrir **Ver captura** e conferir o resultado do envio durante a sessão do servidor. O quadro corresponde à confirmação do alerta, após o tempo de permanência configurado para a área. Mudanças comuns de postura e avisos de conexão não geram foto. Alertas distintos da mesma área podem ter fotos diferentes mesmo com menos de 30 segundos de intervalo.
+
 Os avisos são opcionais e vêm desativados. Entre como administrador e abra **Telegram**.
 
 1. Clique em **Novo destino** e dê um nome à conversa. Para criar o bot, envie `/newbot` ao [BotFather](https://t.me/BotFather). Informe um nome e um usuário único terminado em `bot`. Cole o token apenas no painel. Também é possível usar o bot de um destino salvo. Cada destino guarda sua própria cópia do token.
@@ -225,6 +235,8 @@ Para acesso fora da rede, prefira VPN ou túnel SSH. Não encaminhe a porta 8766
 
 O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
 
+Cada alerta visual real com imagem disponível salva uma captura cifrada em `data/captures/`, mesmo sem destino externo. Apenas administradores podem consultá-la no painel, por até 24 horas ou até o evento sair do histórico de 200 registros. A limpeza periódica roda a cada dez minutos com o servidor ativo. Essa expiração não afeta downloads, backups ou imagens já enviadas aos grupos.
+
 As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
 
 O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o primeiro administrador. Em **Usuários**, consulte as contas e seus perfis, crie usuários ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e veículos e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
@@ -237,7 +249,7 @@ O administrador configura uma vez o envio no painel **Sugestões**. Use um [toke
 
 ## Limitações da detecção
 
-Em **Postura e queda**, um segundo modelo precisa detectar uma pessoa na posição do tronco em duas análises distintas. Com pouca luz, contraste baixo ou sobreposição a um veículo, são necessárias três confirmações e maior confiança. O rastreamento pode continuar por até 2,2 segundos durante uma perda breve de confirmação. Isso pode atrasar ou impedir a identificação, principalmente perto de veículos. A contagem de veículos é uma estimativa por quadro. “Pessoa não confirmada” não garante que o local esteja vazio.
+Em **Postura e queda**, um segundo modelo precisa detectar uma pessoa na posição do tronco em duas análises distintas. Com pouca luz, contraste baixo ou sobreposição a um veículo, são necessárias três confirmações e maior confiança. O rastreamento pode continuar por até 2,2 segundos durante uma perda breve de confirmação. Isso pode atrasar ou impedir a identificação, principalmente perto de veículos. A contagem de veículos é uma estimativa por quadro. “Nenhuma pessoa detectada” indica que o modelo não encontrou uma pessoa no quadro. Isso não garante que o ambiente esteja vazio. “Postura incerta” indica uma possível presença sem informações suficientes para avaliar a postura. O sistema não identifica quem é a pessoa. Quadros sem detecção não geram eventos repetidos.
 
 O painel estima as posturas em pé, andando, sentado e deitado a partir dos pontos do corpo e do movimento dos pés. A regra experimental de queda procura uma descida rápida a partir da postura vertical e pelo menos 0,7 segundo de evidências de tronco baixo, horizontal ou diagonal. O caso diagonal exige maior deslocamento. A postura em pé precisa estar estável antes da descida. Outra regra experimental acompanha uma pessoa já sentada ou deitada. Se os ombros e o quadril descem juntos em pouco tempo e permanecem baixos por pelo menos 0,65 segundo, o sistema pode avisar mesmo com o tronco vertical. Essa regra considera o quadril no quinto inferior do quadro ao iniciar a confirmação. Depende do enquadramento, pode perder quedas mais distantes e pode confundir uma descida voluntária ao chão com queda. O retorno à altura anterior durante um segundo permite um novo alerta. Isso não comprova que a pessoa esteja bem. Uma pessoa já deitada pode ser classificada como deitada sem gerar um alerta de queda. Imagens muito escuras ou claras suspendem a análise.
 

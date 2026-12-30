@@ -30,6 +30,11 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(self.sample(.6*i,y))
         self.assertEqual(len(self.submit.call_args.args[1]),4)
 
+    def test_stale_job_skips_ollama(self):
+        with patch("fall_ai.classify") as classify:
+            self.assertIsNone(fall_ai.classify_recent([],fall_ai.time.monotonic()-11))
+            classify.assert_not_called()
+
     def test_review_once(self):
         self.drop()
         self.assertIsNone(self.sample(2))

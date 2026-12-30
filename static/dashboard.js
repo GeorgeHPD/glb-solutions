@@ -439,7 +439,7 @@ function render() {
   const status = camera.status;
   const intrusion = live && camera.mode !== 'fall' && (camera.pending || camera.alerted);
   byId('intrusion').hidden = !intrusion;
-  const warning = (camera.alerted ? 'Alerta · ' : '') + alarmText(camera);
+  const warning = (camera.alerted ? 'Alerta · ' : 'Verificando permanência · ') + alarmText(camera);
   const warningText = byId('intrusion').querySelector('span');
   if (warningText.textContent !== warning) warningText.textContent = warning;
   const guidance = {
@@ -447,16 +447,17 @@ function render() {
     'Rosto visível': 'Presença confirmada. Enquadre o corpo para avaliar quedas.',
     'Imagem muito escura': 'Confira a iluminação e a tampa da câmera.',
     'Imagem muito clara': 'Evite luz direta na lente.',
-    'Corpo fora do quadro': 'Afaste a câmera até incluir quadril, joelhos e pés.',
+    'Corpo parcialmente visível': 'Afaste a câmera até incluir quadril, joelhos e pés.',
     'Postura vertical': 'Inclua joelhos e pés para distinguir caminhada e repouso.',
-    'Pessoa não identificada': 'Enquadre uma pessoa de corpo inteiro.',
+    'Postura incerta': 'Possível presença. Ainda não há detalhes suficientes para avaliar a postura.',
   };
-  byId('guidance').textContent = drawing ? '' : live ? guidance[status] || '' : '';
+  byId('guidance').textContent = !drawing && live ? guidance[status] || guidance[status.split(' · ')[0]] || '' : '';
   byId('posture').textContent = live ? status : '—';
   byId('motion').textContent = live ? camera.motion + '%' : '—';
   let detection = 'Monitorando';
   if (!live || status.startsWith('Imagem muito')) detection = 'Análise pausada';
-  else if (status.startsWith('Pessoa não confirmada') || ['Pessoa não identificada', 'Corpo fora do quadro'].includes(status)) detection = 'Sem rastreamento';
+  else if (status.startsWith('Nenhuma pessoa detectada')) detection = 'Aguardando presença';
+  else if (status.startsWith('Postura incerta') || status === 'Corpo parcialmente visível') detection = 'Verificando postura';
   else if (status === 'Rosto visível') detection = 'Presença parcial';
   else if (status === 'Fora do horário') detection = 'Em espera';
   else if (camera.pause_name) detection = camera.areas.some(a=>a.kind==='pool') ? 'Somente piscina' : 'Pausa semanal';
@@ -516,6 +517,20 @@ byId('listen').onclick=async()=>{
 };
 window.addEventListener('pagehide',()=>stopAudio());
 
+function openPhoto(event){
+  const url='/api/captures/'+encodeURIComponent(event.capture);
+  const img=byId('photo-event'), link=byId('photo-download');
+  byId('photo-title').textContent=event.message;
+  byId('photo-caption').textContent=event.camera+' · '+event.time;
+  byId('photo-error').textContent='';
+  img.hidden=link.hidden=true;
+  img.onload=()=>{img.hidden=link.hidden=false;};
+  img.onerror=()=>{byId('photo-error').textContent='A captura expirou ou está indisponível.';};
+  link.href=img.src=url;
+  byId('photo-dialog').showModal();
+}
+byId('photo-dialog').onclose=()=>byId('photo-event').removeAttribute('src');
+
 function renderHistory() {
   const camera=currentCamera();
   const entries = historyItems.filter(event => event.id === selected &&
@@ -528,12 +543,31 @@ function renderHistory() {
   for (const event of entries) {
     const item = document.createElement('li');
     const label = document.createElement('strong');
-    label.textContent = event.message;
+    label.textContent = event.message === 'Pessoa não identificada' ? 'Sem leitura de postura' : event.message;
     if (event.alarm || event.message === 'Possível queda') item.className = 'danger';
     const details = document.createElement('small');
     const channel = event.channel ? ' · Canal ' + event.channel : '';
     details.textContent = event.camera + channel + (event.simulation ? ' · Simulação' : '') + ' · ' + event.time;
     item.append(label, details);
+    if(admin && event.alert_id){
+      if(event.photo_ready){
+        const button=document.createElement('button');
+        button.className='secondary capture-link';
+        button.textContent='Ver captura';
+        button.onclick=()=>openPhoto(event);
+        item.append(button);
+      }else{
+        const note=document.createElement('small');
+        note.textContent=event.capture?'Captura expirada':'Falha ao salvar captura';
+        item.append(note);
+      }
+      for(const [service,delivery] of [['Telegram',event.delivery],['WhatsApp',event.wa_delivery]]){
+        if(!delivery || (service==='WhatsApp' && delivery.startsWith('Sem destino')))continue;
+        const status=document.createElement('small');
+        status.textContent=service+' · '+delivery;
+        item.append(status);
+      }
+    }
     events.append(item);
   }
   byId('no-events').hidden = entries.length > 0;
@@ -927,11 +961,12 @@ function showDestination(route){
     const info=document.createElement('small');
     const n=cameras.filter(c=>item.ids?.includes(c.id)).length;
     const count=item.ids===null?'Todas as câmeras':n===1?'1 câmera':n+' câmeras';
-    info.textContent=(item.enabled?'Ativo':'Inativo')+' · '+count;
+    info.textContent=(item.enabled?'Ativo':'Inativo')+' · '+count+' · '+(item.photos?'Com foto':'Só texto')+' · '+(item.falls_only?'Quedas':'Todos os alertas');
     button.append(info);
     button.onclick=()=>showDestination(item);
     list.append(button);
   }
+  byId('tg-photos-all').hidden=!tgData.routes.some(r=>r.enabled && !r.photos);
   byId('tg-form').reset();
   byId('tg-name').value=route?.name||'';
   byId('tg-help').open=!tgData.routes.length;
@@ -950,7 +985,7 @@ function showDestination(route){
   byId('tg-future').onchange();
   cameraPicker(byId('tg-cameras'),route?.ids??(route?cameras.map(c=>c.id):[]));
   byId('tg-events').value=route?.falls_only?'fall':'all';
-  byId('tg-photos').checked=!!route?.photos;
+  byId('tg-photos').checked=route?!!route.photos:true;
   updatePhotoTest();
   byId('tg-offline').checked=!!route?.offline;
   byId('tg-enabled').checked=!!route?.enabled;
@@ -986,6 +1021,15 @@ byId('tg-bot').onchange=()=>{
   byId('tg-token-label').hidden=!!byId('tg-bot').value;
 };
 byId('tg-future').onchange=()=>byId('tg-cameras').hidden=byId('tg-future').checked;
+byId('tg-photos-all').onclick=async()=>{
+  const routes=tgData.routes.filter(r=>r.enabled && !r.photos);
+  if(!routes.length || !confirm('Compartilhar fotos dos próximos alertas com '+routes.map(r=>r.name).join(', ')+'? As câmeras e filtros serão mantidos. Edições não salvas serão descartadas.'))return;
+  try{
+    tgData=await post('/api/telegram',{action:'enable_photos',routes:routes.map(r=>r.id)});
+    showDestination(tgData.routes.find(r=>r.id===tgRoute?.id)||tgData.routes[0]);
+    byId('tg-result').textContent='Fotos ativadas. Confira as câmeras e o filtro de ocorrências em cada destino.';
+  }catch(e){byId('tg-result').textContent=e.message;}
+};
 byId('tg-new').onclick=()=>showDestination(null);
 byId('telegram').onclick=async()=>{
   try {

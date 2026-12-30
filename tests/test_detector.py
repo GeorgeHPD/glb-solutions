@@ -11,6 +11,15 @@ class Garage(unittest.TestCase):
         self.points=[(.5,.5,.9)]*33
         self.torso=((.5,.25),(.5,.51))
 
+    def test_idle_frames_are_not_events(self):
+        detector=FallDetector()
+        for now in (1,1.8,3):
+            self.assertEqual(detector.update(None,now,1),"Nenhuma pessoa detectada")
+            self.assertIsNone(detector.event)
+        self.assertEqual(self.guard.summary(),"Nenhuma pessoa detectada")
+        self.guard.people=[((0,0,1,1),.65)]
+        self.assertEqual(self.guard.summary(),"Postura incerta")
+
     def item(self,kind,score,x=200):
         return NS(categories=[NS(category_name=kind,score=score)],
                   bounding_box=NS(origin_x=x,origin_y=50,width=220,height=350))

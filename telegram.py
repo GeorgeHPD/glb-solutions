@@ -53,6 +53,7 @@ class Alerts:
         self.running = False
         self.last = {}
         self.status = {}
+        self.delivery = {}
         self.codes = {}
         self.config = None
 
@@ -101,6 +102,13 @@ class Alerts:
             if not isinstance(body, dict):
                 raise ValueError("Configuração inválida.")
             action = body.get("action")
+            if action=="enable_photos":
+                chosen=body.get("routes")
+                if not isinstance(chosen,list) or not chosen or any(
+                    not any(r["id"]==rid and r["enabled"] for r in routes) for rid in chosen):
+                    raise ValueError("Confira os destinos ativos e tente de novo.")
+                self.store([dict(r,photos=True) if r["id"] in chosen else r for r in routes])
+                return self.public()
             rid = body.get("id","")
             old = next((r for r in routes if r["id"] == rid), None)
             if rid and not old:
@@ -178,6 +186,17 @@ class Alerts:
         else:
             api(route["token"], "sendMessage", chat_id=route["chat"], text=text[:4096])
 
+    def report(self, event, route, text):
+        key = event.get("alert_id")
+        if key:
+            self.delivery.setdefault(key,{})[route["id"] if route else ""] = text
+            while len(self.delivery)>200:
+                self.delivery.pop(next(iter(self.delivery)))
+
+    def summary(self,key):
+        with self.lock:
+            return " · ".join(dict.fromkeys(self.delivery.get(key,{}).values()))
+
     def dispatch(self, event, photo=None, connection=False):
         if event["simulation"] or not (event["alarm"] or connection):
             return
@@ -185,6 +204,7 @@ class Alerts:
             try:
                 routes = self.load()
             except (OSError, ValueError, RuntimeError, camera_store.InvalidToken):
+                self.report(event,None,"Configuração indisponível")
                 return
             now = time.monotonic()
             self.last = {k:v for k,v in self.last.items() if now-v < 30}
@@ -201,10 +221,11 @@ class Alerts:
                     continue
                 elif not r.get("all_events") and event["message"] not in ("Possível queda","Possível queda · IA local"):
                     continue
-                key = (r["id"],event["id"],event.get("channel"),event["message"])
+                key = (r["id"],event["id"],event.get("channel"),event.get("alert_id") or event["message"])
                 if key not in self.last or event["message"] == "Possível queda":
                     targets.append((key,r))
             if not targets:
+                self.report(event,None,"Sem destino ativo para esta câmera e ocorrência")
                 return
             for key, route in targets:
                 snapshot = photo if route.get("photos") and not connection else None
@@ -215,10 +236,12 @@ class Alerts:
         # Called under self.lock. One ordered queue, no sleeping camera threads.
         if len(self.pending) >= 96:
             self.status[route["id"]] = "Fila cheia. Um alerta não foi enviado."
+            self.report(event,route,"Fila cheia")
             return False
         due = time.monotonic() + (0, 5, 20, 60)[attempt]
         heapq.heappush(self.pending, (due, next(self.sequence), route, event, photo, attempt))
         self.status[route["id"]] = "Na fila" if not attempt else "Falha temporária. Nova tentativa agendada."
+        self.report(event,route,route["name"]+" · "+self.status[route["id"]] if route.get("name") else self.status[route["id"]])
         if not self.running:
             self.running = True
             threading.Thread(target=self.run, daemon=True).start()
@@ -244,6 +267,7 @@ class Alerts:
     def send(self, route, event, photo, attempt):
         with self.lock:
             if not any(item is route for item in self.config):
+                self.report(event,route,"Destino alterado antes do envio")
                 return
         channel = f' · Canal {event["channel"]}' if "channel" in event else ""
         text = f'GLB Solutions · {event["camera"]}{channel}\n{event["message"]}\n{event["time"]}'
@@ -254,8 +278,8 @@ class Alerts:
                 status += " (falha na imagem, somente texto)"
             elif photo:
                 status += " · " + self.media_label(attempt)
-            elif event["alarm"] and route.get("photos"):
-                status += " · imagem indisponível"
+            elif event["alarm"]:
+                status += " · imagem indisponível" if route.get("photos") else " · foto desativada neste destino"
         except ValueError as error:
             with self.lock:
                 if attempt < 3 and any(item is route for item in self.config):
@@ -265,3 +289,4 @@ class Alerts:
         with self.lock:
             if any(item is route for item in self.config):
                 self.status[route["id"]] = status
+                self.report(event,route,route.get("name","Destino")+" · "+status)

@@ -24,6 +24,9 @@ class AccessTest(unittest.TestCase):
         for obj, name, value in [
             (accounts,"path",access.Accounts(Path(self.tmp.name)).path),
             (accounts,"sessions",{}),(accounts,"attempts",access.deque()),
+            (server,"archive",server.captures.Archive(Path(self.tmp.name))),
+            (server,"event_file",Path(self.tmp.name)/"events.json"),
+            (server,"alerts",server.Alerts(Path(self.tmp.name))),
             (server,"whatsapp",server.WhatsApp(Path(self.tmp.name))),
             (server,"cameras",server.defaults()),(server,"workers",{}),(server,"events",[]),
             (server,"config_file",Path(self.tmp.name)/"cameras.json")]:
@@ -44,6 +47,35 @@ class AccessTest(unittest.TestCase):
     def headers(self,client):
         cookie = client.get_cookie(access.COOKIE)
         return {**self.origin,"X-CSRF-Token":server.accounts.lookup(cookie.value)[3]}
+
+    def test_alert_frames(self):
+        self.sign_in()
+        camera=server.cameras[1]
+        camera.update(type="rtsp",mode="area")
+        server.alerts.config=[dict(id="home",name="Home",enabled=True,ids=[2],photos=True,
+                                   all_events=True,token="mock",chat="-5")]
+        server.whatsapp.config=[]
+        with patch("telegram.threading.Thread"),patch("telegram.api") as api:
+            for jpeg in (b"first-frame",b"second-frame"):
+                server.record_event(camera,"Pessoa na área",True,jpeg,False,"person")
+            server.alerts.run()
+            self.assertEqual(api.call_count,2)
+        history=self.client.get("/api/status?camera=2").json["events"]
+        self.assertEqual(len(history),2)
+        for event,jpeg in zip(history,(b"second-frame",b"first-frame")):
+            self.assertTrue(event["photo_ready"] and event["delivery"])
+            url="/api/captures/"+event["capture"]
+            self.assertEqual(self.client.get(url).data,jpeg)
+            self.assertNotIn(jpeg,(Path(self.tmp.name)/"captures"/(event["capture"]+".enc")).read_bytes())
+        server.events[1]["expires"]=0
+        self.assertEqual(self.client.get(url).status_code,404)
+
+    def test_performance(self):
+        self.sign_in()
+        with patch("app.fall_ai.model_status",return_value="ok"):
+            data=self.client.get("/api/performance").json
+        self.assertEqual(len(data["cameras"]),len(server.cameras))
+        self.assertIn("cpu",data)
 
     def test_no_public_data(self):
         self.assertEqual(self.client.get("/audio/1").status_code,401)
@@ -81,6 +113,8 @@ class AccessTest(unittest.TestCase):
         response = client.get("/api/status")
         self.assertEqual(response.status_code,200)
         self.assertNotIn("host",response.json["cameras"][0])
+        self.assertEqual(client.get("/api/performance").status_code,403)
+        self.assertEqual(client.get("/api/captures/foo").status_code,403)
         self.assertEqual(client.get("/api/users").status_code,403)
         self.assertEqual(self.client.get("/api/users").json["users"],
                          [{"name":"owner","admin":True},{"name":"viewer","admin":False}])

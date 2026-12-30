@@ -11,6 +11,9 @@ import urllib.request
 from contextlib import ExitStack
 import monitor
 import fall_ai
+import captures
+import performance
+from collections import deque
 import areas
 from visits import Registry
 from pathlib import Path
@@ -53,6 +56,7 @@ lock = threading.RLock()
 event_file = data_dir / "events.json"
 events = json.loads(event_file.read_text(encoding="utf-8")) if event_file.exists() else []
 event_error = False
+archive = captures.Archive(data_dir)
 workers = {}
 model_lock = threading.Lock()
 model_url = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
@@ -136,6 +140,24 @@ def public_camera(camera):
             "has_password": bool(camera.get("password"))}
 
 
+def clean_captures():
+    with lock:
+        try:
+            archive.prune(events)
+        except OSError:
+            app.logger.warning("Falha na limpeza das capturas")
+
+
+@app.get("/api/captures/<key>")
+def capture_alert(key):
+    with lock:
+        event=next((e for e in events if e.get("capture")==key),None)
+        photo=archive.read(event) if event else None
+    if photo is None:
+        return Response(status=404)
+    return Response(photo,mimetype="image/jpeg")
+
+
 def record_event(camera, message, alarm=False, photo=None, connection=False, kind=None):
     global event_error
     simulation = camera["type"] == "simulation"
@@ -144,8 +166,19 @@ def record_event(camera, message, alarm=False, photo=None, connection=False, kin
     if camera["type"] == "intelbras":
         event["channel"] = camera["channel"]
     with lock:
+        if alarm and not simulation:
+            event["alert_id"]=secrets.token_hex(16)
+            if photo:
+                try:
+                    archive.store(event["alert_id"], photo)
+                    event.update(capture=event["alert_id"],expires=time.time()+captures.TTL)
+                except (OSError,RuntimeError,ValueError):
+                    app.logger.warning("Falha ao arquivar captura de alerta")
         events.insert(0, event)
+        expired=events[200:]
         del events[200:]
+        if any(e.get("capture") for e in expired):
+            clean_captures()
         try:
             temporary = event_file.with_suffix(".tmp")
             temporary.write_text(json.dumps(events, ensure_ascii=False), encoding="utf-8")
@@ -273,6 +306,7 @@ class CameraWorker:
         self.pending = False
         self.area_states = {}
         self.alert_text = self.pause_name = ""
+        self.timestamps = deque(maxlen=50)
         self.last_frame = 0
         self.offline = False
         self.review_status = ""
@@ -505,6 +539,7 @@ class CameraWorker:
                                 self.pause_name = detector.pause_name if area else ""
                                 self.alerted = detector.alerted or ai_alarm
                                 self.pending = (detector.low_since is not None or (not area and detector.slide is not None)) and not detector.alerted
+                                self.timestamps.append(now)
                                 self.last_frame = now
                             delay = 1
                             if interrupted and not self.stop_event.is_set():
@@ -555,6 +590,8 @@ def stop_camera(camera_id, persist=True):
 
 
 def restore_cameras():
+    clean_captures()
+    archive.schedule(clean_captures)
     whatsapp.bridge.resume()
     if migrate:
         save()
@@ -599,12 +636,29 @@ def add_camera():
         return jsonify(id=camera["id"]),201
 
 
+@app.get("/api/performance")
+def server_performance():
+    report=performance.system_stats(data_dir)
+    now=time.monotonic()
+    report["model"]=fall_ai.model_status(now)
+    with lock:
+        report["cameras"]=[performance.camera_stats(c,workers.get(c["id"]),now) for c in cameras]
+    for name,sender in (("telegram",alerts),("whatsapp",whatsapp)):
+        with sender.lock:
+            report[name]=len(sender.pending)
+    return jsonify(report)
+
+
 @app.get("/api/status")
 def status():
     with lock:
         camera = camera_for(request.args.get("camera",type=int))
         channel = camera.get("channel") if camera and camera["type"]=="intelbras" else None
         history = [e for e in events if e.get("id")==camera["id"] and e.get("channel")==channel] if camera else []
+        if g.account[1]:
+            history=[dict(e,photo_ready=bool(e.get("capture") and e.get("expires",0)>time.time()),
+                          delivery=alerts.summary(e["alert_id"]),wa_delivery=whatsapp.summary(e["alert_id"]))
+                     if "alert_id" in e else e for e in history]
         return jsonify(cameras=[{**public_camera(c), "running": c["id"] in workers,
                                  "resolution": workers[c["id"]].resolution if c["id"] in workers else "",
                                  "status": workers[c["id"]].status if c["id"] in workers else "Desligada",

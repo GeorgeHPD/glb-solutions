@@ -4,15 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GLB Solutions</title>
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
   <script defer src="{{ url_for('static', filename='whatsapp.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='performance.js') }}"></script>
 </head>
 <body data-admin="{{ '1' if admin else '0' }}" data-csrf="{{ csrf }}">
   <div class="shell">
     <nav class="sidebar" aria-label="Câmeras">
       <div class="brand"><span class="mark">◉</span><strong>GLB Solutions</strong></div>
       <button class="side-action" id="sequence">▶ Monitoramento sequencial</button>
+      <button class="side-action admin-only" id="server-open">Desempenho do servidor</button>
+      <label class="theme-choice">Tema<select id="theme"><option value="light">Claro</option><option value="dark">Escuro</option><option value="auto">Sistema</option></select></label>
       <div class="nav-title">CÂMERAS</div>
       <div id="camera-list"></div>
       <button class="admin-only side-action" id="add-camera">＋ Adicionar câmera</button>
@@ -271,6 +275,24 @@
     <p role="status" id="backup-status"></p>
     <div class="actions"><button class="secondary" data-close>Fechar</button><button id="restore-settings">Restaurar arquivo</button></div>
   </dialog>
+  <dialog id="photo-dialog" aria-labelledby="photo-title">
+    <div class="actions"><h2 id="photo-title">Captura do alerta</h2><button class="secondary" data-close>Fechar</button></div>
+    <p id="photo-caption"></p>
+    <img id="photo-event" alt="Quadro da câmera no momento do alerta">
+    <p id="photo-error" role="status"></p>
+    <div class="actions"><small>Disponível por até 24 h nos últimos 200 eventos.</small><a download="alerta.jpg" id="photo-download">Baixar JPEG</a></div>
+  </dialog>
+  <dialog id="server-panel" aria-labelledby="server-title">
+    <div class="actions"><div><div class="eyebrow">GLB SOLUTIONS · SISTEMA</div><h2 id="server-title">Desempenho do servidor</h2></div><button class="secondary" data-close>Fechar</button></div>
+    <p id="server-refresh" role="status">Consultando servidor…</p>
+    <div id="server-stats" class="stat-grid"></div>
+    <div class="actions"><h3>Ollama · gemma3:4b</h3><span id="server-model" class="badge"></span></div>
+    <div id="server-ai" class="stat-grid"></div>
+    <small>Últimas 100 consultas por categoria desde a inicialização. O tempo médio inclui falhas.</small>
+    <h3>Câmeras</h3>
+    <div class="perf-scroll"><table><thead><tr><th>Câmera</th><th>Vídeo</th><th>Resolução</th><th>FPS processados</th><th>Análise</th></tr></thead><tbody id="server-streams"></tbody></table></div>
+    <p id="server-queues"></p>
+  </dialog>
   <dialog id="wa-dialog" aria-labelledby="wa-title">
     <div class="actions"><h2 id="wa-title">WhatsApp · Experimental</h2><button class="secondary" data-close>Fechar</button></div>
     <p>Integração não oficial. O número pode ser bloqueado ou desconectado. Há avisos de segurança em dependências do conector. Consulte o README antes de vincular. Prefira um número dedicado e mantenha o Telegram como alternativa.</p>
@@ -308,7 +330,7 @@
     <div class="actions"><h2 id="tg-title">Alertas no Telegram</h2><button type="button" class="secondary" data-close>Fechar</button></div>
     <p><b>Um bot pode atender vários destinos.</b> Para avisar cinco pessoas juntas, crie um grupo com as cinco e cadastre um destino. Para mensagens privadas, cadastre cinco destinos usando o mesmo bot. O asterisco (*) indica campos obrigatórios.</p>
     <div class="tg-layout">
-      <aside><button type="button" id="tg-new">＋ Novo destino</button><div id="tg-routes"></div></aside>
+      <aside><button type="button" id="tg-new">＋ Novo destino</button><div id="tg-routes"></div><button class="secondary" type="button" id="tg-photos-all" hidden>Ativar fotos nos destinos ativos</button></aside>
       <form id="tg-form">
         <label>1. Nome do destino *<input id="tg-name" required maxlength="60" placeholder="Ex. Garagem do sítio"></label>
         <details id="tg-help">
