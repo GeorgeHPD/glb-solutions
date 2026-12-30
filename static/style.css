@@ -230,6 +230,10 @@ footer { font-size: .8rem; margin-top: 22px; }
 .sidebar { background: linear-gradient(165deg,#0c233c,#102d49 50%,#10223d); }
 .account { margin-top: auto; border-top: 1px solid #35526c; padding: 16px 0; display: grid; gap: 6px; overflow-wrap: anywhere; }
 .account small { color: #b2c8d9; }
+#suggestion-dialog { max-width:min(520px,94vw); }
+#suggestion-dialog .actions { flex-wrap:wrap; }
+#suggestion-dialog a { color:#1653aa; font-weight:600; }
+#suggestion-dialog .new-idea { color:white; background:#1557c4; padding:10px 14px; border-radius:9px; text-decoration:none; }
 .side-action { border: 1px solid #40657d; color: #d8ebfc; background: #193852; font-size: .87rem; }
 #add-camera { color: #83eee1; border-style: dashed; }
 .headline { display: flex; align-items: center; gap: 12px; }

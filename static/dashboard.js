@@ -1008,6 +1008,7 @@ byId('tg-test').onclick=()=>telegramAction('test');
 byId('tg-delete').onclick=()=>telegramAction('delete');
 byId('tg-form').onsubmit=e=>{e.preventDefault();telegramAction('save');};
 
+byId('suggestions').onclick = () => byId('suggestion-dialog').showModal();
 document.querySelectorAll('[data-close]').forEach(button => {
   button.onclick = () => button.closest('dialog').close();
 });

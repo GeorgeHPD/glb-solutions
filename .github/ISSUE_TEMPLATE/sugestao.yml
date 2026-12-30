@@ -1,0 +1,18 @@
+name: Sugestão
+description: Proponha uma melhoria para o GLB Solutions.
+title: "[Sugestão] "
+body:
+  - type: markdown
+    attributes:
+      value: "**Esta página é pública.** Não envie imagens de câmeras, placas, endereços, IPs, senhas ou tokens."
+  - type: textarea
+    id: ideia
+    attributes:
+      label: O que você gostaria de melhorar?
+      placeholder: Descreva a mudança e como ela ajudaria no dia a dia.
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do GLB Solutions (opcional)

@@ -21,6 +21,7 @@
         <strong>{{ username }}</strong><small>{{ "Administrador" if admin else "Visualizador" }}</small>
         <button class="admin-only side-action" id="users">Usuários</button>
         <button class="admin-only side-action" id="updates">Verificar atualizações</button>
+        <button class="side-action" id="suggestions">Sugestões</button>
         <small>GLB Solutions · v{{ version }}</small>
         <button class="side-action" id="logout">Sair</button>
       </div>
@@ -170,6 +171,16 @@
     <button id="next-feed" aria-label="Próxima câmera">›</button>
     <button id="end-feed">Sair da sequência</button>
   </div>
+  <dialog id="suggestion-dialog" aria-labelledby="suggestion-title">
+    <h2 id="suggestion-title">Sugestões para o GLB Solutions</h2>
+    <p>Consulte as ideias da comunidade ou proponha uma melhoria. Para publicar, entre na sua conta do GitHub.</p>
+    <p><strong>As sugestões são públicas.</strong> Não inclua imagens das câmeras, placas, endereços, IPs, senhas ou tokens.</p>
+    <div class="actions">
+      <button type="button" class="secondary" data-close>Fechar</button>
+      <a href="https://github.com/GeorgeHPD/glb-solutions/issues?q=is%3Aissue+%22%5BSugest%C3%A3o%5D%22+in%3Atitle" target="_blank" rel="noopener noreferrer">Ver sugestões</a>
+      <a class="new-idea" href="https://github.com/GeorgeHPD/glb-solutions/issues/new?template=sugestao.yml" target="_blank" rel="noopener noreferrer">Sugerir no GitHub ↗</a>
+    </div>
+  </dialog>
   <dialog id="rotation-dialog">
     <h2>Monitoramento sequencial</h2>
     <form id="rotation-form">
