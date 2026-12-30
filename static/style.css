@@ -78,6 +78,16 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 main { width:100%; min-width:0; padding:24px clamp(16px,1.7vw,36px) 28px; }
 header, .viewer-head, .controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 header { margin-bottom: 20px; }
+.header-status { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+.header-status > div:has([hidden]) { display:none; }
+#update-notice { border:1px solid #e8b43f; background:#fff2c8; color:#694000; font-size:.87rem; padding:9px 13px; border-radius:20px; }
+#update-notice:hover { background:#ffdf87; }
+@media (max-width:720px) {
+  header:not(.rotating header) { flex-wrap:wrap; }
+  .header-status { margin-left:auto; }
+  #update-notice { font-size:.76rem; padding:6px 9px; }
+  .rotating #connection:has(+ div button:not([hidden])) { display:none; }
+}
 .eyebrow { color: var(--accent); }
 h1 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.045em; margin: 4px 0 0; line-height: 1.15; }
 h2 { font-size: 1.15rem; margin: 0 0 18px; letter-spacing: -.02em; }

@@ -32,7 +32,7 @@ A câmera 1 começa em simulação. Confira os eventos, configure as fontes e in
 
 ## Atualizações
 
-Ao abrir o painel como administrador, voltar à aba e a cada cinco minutos, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de até cinco minutos. O aviso aparece uma vez por versão enquanto a página estiver aberta. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
+Ao abrir o painel como administrador, retornar à aba, recuperar a conexão e a cada dois minutos com a página visível, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de 100 segundos. O aviso no canto superior direito permanece mesmo após fechar o pop-up. Clique nele para reabrir a atualização. Durante a sequência, o desenho de áreas ou outro diálogo, o pop-up aguarda o fim da atividade. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
 
 Se houver uma versão nova, clique em **Atualizar agora**. O processo baixa a tag oficial em uma pasta separada, valida a versão, instala dependências e executa testes enquanto o painel atual segue ativo. Na troca, o vídeo é interrompido e as sessões terminam. Se o novo serviço não responder à verificação inicial, o supervisor tenta reativar a versão anterior. Entre novamente para conferir a versão. O modo de desenvolvimento permite consultar versões, sem instalar pelo navegador.
 

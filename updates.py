@@ -68,7 +68,7 @@ def install(app):
                 return jsonify(result)
             try:
                 fresh = request.method == "POST" or request.args.get("force")=="1"
-                if fresh or not CACHE or time.monotonic()-CACHE[0]>300:
+                if fresh or not CACHE or time.monotonic()-CACHE[0]>=100:
                     CACHE = (time.monotonic(), latest())
                 version = CACHE[1]
                 available = number(version)>number(VERSION)

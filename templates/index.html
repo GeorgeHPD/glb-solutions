@@ -31,7 +31,10 @@
       <h2 id="empty-list" hidden>Nenhuma câmera cadastrada</h2>
       <header>
         <div><div class="eyebrow"><span id="mode-label"></span></div><div class="headline"><h1 id="title">Câmera 1</h1><span id="title-alarm" class="alarm-icon" hidden aria-label="Alerta ativo">⚠</span></div></div>
-        <span class="badge" id="connection">Desligada</span>
+        <div class="header-status">
+          <span class="badge" id="connection">Desligada</span>
+          <div role="status" aria-live="polite"><button class="admin-only" id="update-notice" aria-haspopup="dialog" hidden></button></div>
+        </div>
       </header>
       <div id="alert-banner" role="alert" hidden></div>
       <div id="pause-banner" hidden></div>

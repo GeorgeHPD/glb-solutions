@@ -150,6 +150,7 @@ function polygon(value) {
 function editMode(active, initial = []) {
   if (!active) adding = null;
   drawing = active;
+  if(!active)setTimeout(showPendingUpdate,0);
   draft = initial;
   undo = [];
   drag = null;
@@ -1380,6 +1381,7 @@ function endRotation(){
   rotation=null;
   document.body.classList.remove('rotating');
   byId('rotation-bar').hidden=true;
+  setTimeout(showPendingUpdate,0);
   paintZone();
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   if(cameras.length) selectCamera(cameras.some(c=>c.id===previous)?previous:cameras[0].id);
@@ -1390,7 +1392,18 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')endRotation();});
 
 let updateVersion='', updateTimer, announcedVersion='', pendingUpdate=null;
 const updateDialog=byId('update-dialog');
+const updateNotice=byId('update-notice');
+let lastRelease=null, updateRequest=0;
+function updateBadge(data){
+  if(data.error || (!data.busy && typeof data.available!=='boolean'))return;
+  lastRelease=data.available && !data.busy?data:null;
+  updateNotice.hidden=!lastRelease;
+  updateNotice.textContent=lastRelease?'↑ Atualização disponível · v'+data.latest:'';
+  if(!lastRelease)pendingUpdate=null;
+}
+updateNotice.onclick=()=>{if(lastRelease)displayUpdate(lastRelease);};
 function displayUpdate(data){
+  updateBadge(data);
   const available=data.available && !data.busy;
   updateVersion=data.latest;
   if(available){
@@ -1409,12 +1422,21 @@ function displayUpdate(data){
 }
 async function checkUpdates(mode){
   if(!admin)return;
+  if(mode==='auto' && (updateDialog.open || document.hidden))return;
+  const requestId=++updateRequest;
   if(mode==='manual')displayUpdate({error:'Consultando versões oficiais…'});
   try{
     const query=mode==='status'?'?status=1':mode==='manual'?'?force=1':'';
-    const response=await fetch('/api/updates'+query,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),15000);
+    let response;
+    try{response=await fetch('/api/updates'+query,{cache:'no-store',signal:controller.signal});}
+    finally{clearTimeout(timeout);}
     if(response.status===401){location.replace('/login');return;}
     const data=await response.json();
+    if(requestId!==updateRequest)return;
+    if(!response.ok && mode==='status')throw new Error();
+    if(response.ok)updateBadge(data);
     if(mode==='auto'){
       if(!data.available && !data.busy)return;
       if(data.available && announcedVersion===data.latest)return;
@@ -1425,6 +1447,7 @@ async function checkUpdates(mode){
     if(mode==='status' && !data.busy){await checkUpdates('manual');return;}
     if(updateDialog.open)displayUpdate(data);
   }catch(e){
+    if(requestId!==updateRequest)return;
     if(mode==='status' && updateDialog.open){
       byId('update-message').textContent='Aguardando o servidor reiniciar…';
       updateTimer=setTimeout(()=>checkUpdates('status'),3000);
@@ -1475,14 +1498,16 @@ if(new URLSearchParams(location.search).has('welcome')){
   history.replaceState(null,'','/');
 }
 function showPendingUpdate(){
-  if(!pendingUpdate || document.hidden || drawing || document.querySelector('dialog[open]'))return;
+  if(!pendingUpdate || document.hidden || drawing || rotation || document.querySelector('dialog[open]'))return;
   const data=pendingUpdate;
   pendingUpdate=null;
   displayUpdate(data);
 }
 if(admin){
   checkUpdates('auto');
-  setInterval(()=>checkUpdates('auto'),5*60*1000);
+  setInterval(()=>checkUpdates('auto'),120000);
+  window.addEventListener('online',()=>checkUpdates('auto'));
+  window.addEventListener('focus',()=>checkUpdates('auto'));
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden){showPendingUpdate();checkUpdates('auto');}
   });

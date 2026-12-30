@@ -321,6 +321,17 @@ class AccessTest(unittest.TestCase):
         self.assertFalse((folder/"setup-code").exists())
         self.assertTrue(accounts.initialized())
 
+    def test_auto_release_after_cached_check(self):
+        import updates
+        self.sign_in()
+        with patch.object(updates,"CACHE",None), patch.object(updates,"latest",return_value=updates.VERSION) as latest:
+            self.assertFalse(self.client.get("/api/updates").json["available"])
+            latest.return_value="99.0.1"
+            self.assertFalse(self.client.get("/api/updates").json["available"])
+            updates.CACHE=(updates.CACHE[0]-120,updates.VERSION)
+            self.assertTrue(self.client.get("/api/updates").json["available"])
+            self.assertEqual(latest.call_count,2)
+
     def test_release_check_and_update(self):
         import updates
         headers=self.sign_in()
