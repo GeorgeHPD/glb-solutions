@@ -942,8 +942,7 @@ function showDestination(route){
   byId('tg-help').open=!tgData.routes.length;
   byId('tg-link').open=!route;
   byId('tg-chat').value=route?.chat||'';
-  byId('tg-code').textContent=tgData.code;
-  byId('tg-command').textContent='/vincular@SeuBot '+tgData.code;
+  telegramInstructions();
   const bot=byId('tg-bot');
   bot.replaceChildren(new Option('Inserir novo token',''));
   for(const r of tgData.routes.filter(r=>r.saved)){
@@ -961,8 +960,31 @@ function showDestination(route){
   byId('tg-result').textContent=route?.status||'';
   byId('tg-dialog').scrollTop=0;
 }
+function telegramInstructions(){
+  const kind=byId('tg-kind').value;
+  byId('tg-instructions').textContent={
+    group:'Adicione seu bot ao grupo e permita que envie mensagens. No grupo, envie o comando abaixo trocando SeuBot pelo usuário do bot, sem repetir o @.',
+    channel:'Adicione seu bot como administrador com permissão para publicar mensagens. Publique somente o código abaixo no canal, fora dos comentários. Após localizar, apague a publicação.',
+    private:'Peça à pessoa que abra seu bot, toque em Iniciar e envie somente o código abaixo na conversa com ele.'
+  }[kind];
+  byId('tg-command').textContent=(kind==='group'?'/vincular@SeuBot ':'')+tgData.code;
+}
+byId('tg-kind').onchange=telegramInstructions;
+byId('tg-renew').onclick=async()=>{
+  const snapshot=tgData;
+  try {
+    const response=await fetch('/api/telegram',{cache:'no-store'});
+    if(!response.ok)throw new Error();
+    const data=await response.json();
+    if(tgData!==snapshot)return;
+    tgData.code=data.code;
+    telegramInstructions();
+    byId('tg-result').textContent='Novo código gerado. Envie no destino escolhido.';
+  } catch { byId('tg-result').textContent='Não foi possível renovar o código.'; }
+};
 byId('tg-bot').onchange=()=>{
   byId('tg-token').value='';
+  byId('tg-token').required=!byId('tg-bot').value;
   byId('tg-token-label').hidden=!!byId('tg-bot').value;
 };
 byId('tg-future').onchange=()=>byId('tg-cameras').hidden=byId('tg-future').checked;
@@ -990,17 +1012,20 @@ async function telegramAction(action){
   try {
     const data=await post('/api/telegram',{action,id:tgRoute?.id||'',name:byId('tg-name').value,
       reuse:byId('tg-bot').value,token:byId('tg-token').value,chat:byId('tg-chat').value,
-      code:tgData.code,enabled:byId('tg-enabled').checked,ids:future?null:ids,include_future:future,
+      kind:byId('tg-kind').value,code:tgData.code,enabled:byId('tg-enabled').checked,ids:future?null:ids,include_future:future,
       falls_only:byId('tg-events').value==='fall'});
     if(tgData!==snapshot)return;
     if(action==='find'){
       byId('tg-chat').value=data.chat;
+      tgData.code=data.code;
+      telegramInstructions();
+      byId('tg-link').open=false;
       result.textContent='Chat encontrado. Envie um teste antes de salvar.';
     } else if(action==='test') result.textContent='Teste enviado. Confira no Telegram.';
     else {
       tgData=data;
       showDestination(data.routes.find(r=>r.id===data.selected)||data.routes[0]);
-      result.textContent=action==='delete'?'Destino excluído.':'Destino salvo.';
+      result.textContent=action==='delete'?'Destino excluído.':tgRoute?.enabled?'Destino salvo. Alertas ativos.':'Destino salvo sem envio de alertas.';
     }
   }catch(e){result.textContent=e.message;}
   finally{controls.forEach(b=>b.disabled=false);}
@@ -1314,11 +1339,15 @@ byId('end-feed').onclick=endRotation;
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)endRotation();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')endRotation();});
 
-let updateVersion='', updateTimer;
+let updateVersion='', updateTimer, announcedVersion='', pendingUpdate=null;
 const updateDialog=byId('update-dialog');
 function displayUpdate(data){
   const available=data.available && !data.busy;
   updateVersion=data.latest;
+  if(available){
+    announcedVersion=data.latest;
+    pendingUpdate=null;
+  }
   byId('update-title').textContent=data.busy?'Atualizando GLB Solutions':available?'Atualização disponível':'Atualizações';
   byId('update-message').textContent=data.error || (data.busy?'Acompanhe o andamento abaixo.':
     available?'Nova versão oficial · '+data.latest+(data.managed?'':' · Instale pelo servidor.'):
@@ -1337,9 +1366,15 @@ async function checkUpdates(mode){
     const response=await fetch('/api/updates'+query,{cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(response.status===401){location.replace('/login');return;}
     const data=await response.json();
-    if(mode==='login' && (!data.available && !data.busy || document.querySelector('dialog[open]')))return;
+    if(mode==='auto'){
+      if(!data.available && !data.busy)return;
+      if(data.available && announcedVersion===data.latest)return;
+      pendingUpdate=data;
+      showPendingUpdate();
+      return;
+    }
     if(mode==='status' && !data.busy){await checkUpdates('manual');return;}
-    if(mode==='login' || updateDialog.open)displayUpdate(data);
+    if(updateDialog.open)displayUpdate(data);
   }catch(e){
     if(mode==='status' && updateDialog.open){
       byId('update-message').textContent='Aguardando o servidor reiniciar…';
@@ -1357,7 +1392,20 @@ byId('update-apply').onclick=async()=>{
 };
 if(new URLSearchParams(location.search).has('welcome')){
   history.replaceState(null,'','/');
-  if(admin)checkUpdates('login');
+}
+function showPendingUpdate(){
+  if(!pendingUpdate || document.hidden || drawing || document.querySelector('dialog[open]'))return;
+  const data=pendingUpdate;
+  pendingUpdate=null;
+  displayUpdate(data);
+}
+if(admin){
+  checkUpdates('auto');
+  setInterval(()=>checkUpdates('auto'),5*60*1000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden){showPendingUpdate();checkUpdates('auto');}
+  });
+  document.addEventListener('close',()=>setTimeout(showPendingUpdate,0),true);
 }
 
 async function poll() {

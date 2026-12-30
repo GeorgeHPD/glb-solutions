@@ -240,35 +240,41 @@
   </dialog>
   <dialog id="tg-dialog" aria-labelledby="tg-title">
     <div class="actions"><h2 id="tg-title">Alertas no Telegram</h2><button type="button" class="secondary" data-close>Fechar</button></div>
-    <p>Escolha quais câmeras enviam alertas para cada conversa ou grupo.</p>
+    <p><b>Um bot pode atender vários destinos.</b> Para avisar cinco pessoas juntas, crie um grupo com as cinco e cadastre um destino. Para mensagens privadas, cadastre cinco destinos usando o mesmo bot. O asterisco (*) indica campos obrigatórios.</p>
     <div class="tg-layout">
       <aside><button type="button" id="tg-new">＋ Novo destino</button><div id="tg-routes"></div></aside>
       <form id="tg-form">
-        <label>Nome do destino<input id="tg-name" required maxlength="60" placeholder="Ex. Garagem do sítio"></label>
+        <label>1. Nome do destino *<input id="tg-name" required maxlength="60" placeholder="Ex. Garagem do sítio"></label>
         <details id="tg-help">
-          <summary>Como criar o bot e obter o token?</summary>
+          <summary>Primeiro acesso · Como criar um bot?</summary>
           <ol>
             <li>Abra o <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> oficial no Telegram e envie <b>/newbot</b>.</li>
             <li>Escolha o nome do bot e um usuário único terminado em <b>bot</b>. Copie o token da resposta e cole abaixo. Mantenha o token em segredo.</li>
-            <li>Para uma conversa privada, abra seu bot e toque em Iniciar. Para um grupo, adicione seu bot ao grupo e permita o envio de mensagens.</li>
+            <li>No passo 3, use o seu bot. O BotFather serve apenas para criá-lo. Nos próximos destinos, escolha “Usar bot de…” para reutilizar o token.</li>
           </ol>
         </details>
-        <label>Bot<select id="tg-bot"></select></label>
-        <label id="tg-token-label">Token do bot<input type="password" autocomplete="new-password" id="tg-token" placeholder="Cole o token do BotFather"></label>
+        <label>2. Bot *<select id="tg-bot"></select></label>
+        <label id="tg-token-label">Token do BotFather *<input type="password" autocomplete="new-password" id="tg-token" placeholder="Cole o token do BotFather"></label>
         <details id="tg-link">
-          <summary>Vincular conversa ou grupo</summary>
-          <p>No privado, envie <b id="tg-code"></b> ao seu bot. Em um grupo, substitua <b>SeuBot</b> pelo usuário do bot e envie o comando abaixo em até 10 minutos.</p>
+          <summary>3. Obter o ID pelo Telegram</summary>
+          <label>Onde você quer receber os alertas?
+            <select id="tg-kind"><option value="group">Grupo ou supergrupo</option><option value="channel">Canal</option><option value="private">Conversa privada</option></select>
+          </label>
+          <p id="tg-instructions"></p>
           <code id="tg-command"></code>
+          <p>O código vale por 10 minutos e só pode ser usado uma vez. Depois de enviar, clique em <b>Localizar chat pelo código</b>. O bot não precisa responder.</p>
+          <button type="button" class="secondary" id="tg-renew">Gerar novo código</button>
           <button type="button" class="secondary" id="tg-find">Localizar chat pelo código</button>
         </details>
-        <div class="actions"><label>ID do chat<input id="tg-chat" placeholder="Automático ou manual"></label><button type="button" class="secondary" id="tg-test">Enviar teste</button></div>
-        <strong>Câmeras deste destino</strong>
+        <div class="actions"><label>ID do chat *<input required id="tg-chat" placeholder="Automático ou manual"></label><button type="button" class="secondary" id="tg-test">Enviar teste</button></div>
+        <small>O ID é preenchido ao localizar o chat. Se já souber o ID numérico, informe-o com o sinal de menos quando houver. O teste é opcional e envia uma mensagem real mesmo com alertas desativados.</small>
+        <strong>4. Câmeras deste destino * · escolha pelo menos uma</strong>
         <label class="check" id="tg-future-label"><input type="checkbox" id="tg-future"> Todas as câmeras atuais e futuras (configuração anterior)</label>
         <div id="tg-cameras"></div>
         <small>Marcar um grupo seleciona as câmeras atuais. A seleção acompanha a câmera mesmo se ela mudar de grupo.</small>
-        <label>Ocorrências<select id="tg-events"><option value="all">Todos os alertas · pessoa, veículo, piscina e queda</option><option value="fall">Somente possíveis quedas de postura</option></select></label>
+        <label>5. Ocorrências *<select id="tg-events"><option value="all">Todos os alertas · pessoa, veículo, piscina e queda</option><option value="fall">Somente possíveis quedas de postura</option></select></label>
         <label class="check"><input type="checkbox" id="tg-enabled"> Ativar alertas neste destino</label>
-        <small>Somente texto com câmera, horário e ocorrência. Sem imagens, placas ou simulações.</small>
+        <small>Para receber alertas, marque a ativação e salve. Desmarcado, o destino fica salvo e inativo. Somente texto com câmera, horário e ocorrência. Sem imagens, placas ou simulações.</small>
         <div class="tg-footer"><span role="status" id="tg-result"></span>
           <div class="actions"><button type="button" class="secondary" id="tg-delete">Excluir destino</button><button>Salvar destino</button></div>
         </div>

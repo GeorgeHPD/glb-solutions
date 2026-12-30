@@ -122,13 +122,20 @@ class Alerts:
                 return dict(self.public(), selected=new["id"])
         if action == "find":
             for update in reversed(api(token, "getUpdates", limit=100, timeout=0)):
-                msg = update.get("message", {})
+                msg = update.get("channel_post") or update.get("message", {})
+                if msg.get("forward_origin") or msg.get("is_automatic_forward"):
+                    continue
+                kind = body.get("kind")
+                if kind and msg.get("chat", {}).get("type") not in {
+                    "group": ("group", "supergroup"), "channel": ("channel",), "private": ("private",)
+                }.get(kind, ()):
+                    continue
                 text = msg.get("text","").strip()
                 if text == code or re.fullmatch(r"/vincular@\w+\s+" + re.escape(code), text):
                     with self.lock:
                         if self.codes.pop(code,0) > time.monotonic():
-                            return dict(chat=str(msg["chat"]["id"]))
-            raise ValueError("Código não encontrado. Confira o comando ou informe o ID do chat.")
+                            return dict(chat=str(msg["chat"]["id"]), code=self.public()["code"])
+            raise ValueError("Confira o tipo de destino e envie o código como nova mensagem. Se o bot usa webhook, informe o ID numérico.")
         if action == "test":
             api(token, "sendMessage", chat_id=chat, text="GLB Solutions · Teste de alertas")
             return dict(ok=True)

@@ -315,7 +315,7 @@ dialog::backdrop { background: #061e37ad; }
 #user-dialog,#organization,#tg-dialog { width:min(96%,520px); }
 .user-row { display:flex; flex-wrap:wrap; align-items:center; }
 .user-row > :first-child { flex:1; font-weight:700; }
-#tg-code { user-select:all; color:#1554ba; }
+#tg-command { color:#1554ba; font-weight:700; background:white; padding:10px; border-radius:8px; }
 #tg-result:empty,#org-error:empty { display:none; }
 #tg-dialog { width:min(96%,950px); max-height:92vh; }
 .tg-layout { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,2.25fr); gap:24px; align-items:start; }

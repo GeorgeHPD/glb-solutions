@@ -32,7 +32,7 @@ A câmera 1 começa em simulação. Confira os eventos, configure as fontes e in
 
 ## Atualizações
 
-A cada login de administrador, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de até cinco minutos. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
+Ao abrir o painel como administrador, voltar à aba e a cada cinco minutos, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de até cinco minutos. O aviso aparece uma vez por versão enquanto a página estiver aberta. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
 
 Se houver uma versão nova, clique em **Atualizar agora**. O processo baixa a tag oficial em uma pasta separada, valida a versão, instala dependências e executa testes enquanto o painel atual segue ativo. Na troca, o vídeo é interrompido e as sessões terminam. Se o novo serviço não responder à verificação inicial, o supervisor tenta reativar a versão anterior. Entre novamente para conferir a versão. O modo de desenvolvimento permite consultar versões, sem instalar pelo navegador.
 
@@ -148,7 +148,10 @@ O diretório `data/`, arquivos de ambiente, chaves e modelos estão excluídos d
 Os avisos são opcionais e vêm desativados. Entre como administrador e abra **Telegram**.
 
 1. Clique em **Novo destino** e dê um nome à conversa. Para criar o bot, envie `/newbot` ao [BotFather](https://t.me/BotFather). Informe um nome e um usuário único terminado em `bot`. Cole o token apenas no painel. Também é possível usar o bot de um destino salvo. Cada destino guarda sua própria cópia do token.
-2. No privado, abra seu bot, toque em **Iniciar** e envie o código. Para um grupo, adicione o bot criado e envie o comando indicado em **Vincular conversa ou grupo**, substituindo SeuBot pelo usuário do bot. O código vale por dez minutos e só pode ser usado uma vez.
+2. Abra **Obter o ID pelo Telegram** e escolha o tipo de destino. O código é de uso único e vale dez minutos. Nunca envie o token no chat.
+   - **Grupo** — adicione seu bot e permita que publique. Envie o comando mostrado trocando SeuBot pelo usuário real. Um grupo com cinco pessoas precisa de um único destino.
+   - **Canal** — dê ao bot a permissão de administrador para publicar. Publique o código no canal e apague a postagem após localizar.
+   - **Conversa privada** — cada pessoa precisa iniciar o bot e enviar o código da sua conversa. Para cinco pessoas, salve cinco destinos, reutilizando o bot.
 3. Clique em **Localizar chat pelo código**. Caso o bot use webhook, outro serviço leia as mensagens ou haja muitas mensagens pendentes, informe o ID numérico manualmente. Clique em **Enviar teste** e confira o destino antes de ativar.
 4. Marque câmeras ou grupos e escolha as ocorrências. Marque **Ativar alertas neste destino** e clique em **Salvar destino**. Repita para outras conversas. Para interromper os envios a uma delas, desmarque a ativação e salve.
 

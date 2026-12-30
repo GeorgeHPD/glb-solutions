@@ -157,6 +157,10 @@ class AccessTest(unittest.TestCase):
             self.assertEqual(submit("find",token=token,code=code).json["chat"],"123")
             self.assertEqual(submit("find",token=token,code=code).status_code,400)
             self.assertEqual(submit("save",token=token,chat="123",enabled=True,name="Casa",ids=[]).status_code,400)
+            code=self.client.get("/api/telegram").json["code"]
+            api.return_value=[dict(channel_post=dict(text=code,chat=dict(id=-100123,type="channel")))]
+            self.assertEqual(submit("find",token=token,code=code,kind="group").status_code,400)
+            self.assertEqual(submit("find",token=token,code=code,kind="channel").json["chat"],"-100123")
             saved=submit("save",token=token,chat="123",enabled=True,name="Casa",ids=[1,3])
             self.assertEqual(saved.status_code,200)
             rid=saved.json["selected"]
