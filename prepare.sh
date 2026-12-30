@@ -8,4 +8,4 @@ cd "$(dirname "$0")"
 test_data=$(mktemp -d)
 trap 'rm -rf -- "$test_data"' EXIT
 MONITOR_DATA="$test_data" .venv/bin/python -m unittest discover -s tests
-.venv/bin/python -c 'import gunicorn, cv2, mediapipe, onnxruntime'
+.venv/bin/python -c 'import gunicorn, cv2, vision_runtime, onnxruntime'

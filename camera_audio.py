@@ -33,10 +33,9 @@ def encode(frames):
 
 def audio_packets(camera, active):
     try:
-        options = {"rtsp_transport":"tcp"}
-        if camera["type"]!="intelbras":
-            options["allowed_media_types"]="audio"
-        with av.open(rtsp_url(camera),format="rtsp",timeout=(5,5),options=options) as source:
+        # Some cameras advertise audio but send no packets unless video is negotiated too.
+        with av.open(rtsp_url(camera),format="rtsp",timeout=(5,5),
+                     options={"rtsp_transport":"tcp"}) as source:
             if not source.streams.audio:
                 return
             for packet in encode(source.decode(audio=0)):

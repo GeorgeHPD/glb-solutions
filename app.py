@@ -24,7 +24,7 @@ os.environ.setdefault("OPENCV_FFMPEG_LOGLEVEL", "-8")
 os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 
 import cv2
-import mediapipe as mp
+from vision_runtime import mp
 import numpy as np
 from flask import Flask, Response, jsonify, render_template, request, g
 from hmac import compare_digest

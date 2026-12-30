@@ -118,7 +118,7 @@ class AreaMonitor:
 
     def probe_vehicle(self, model, image, height=800):
         # Margens para veículos cortados pela borda do DVR. Reverter para o quadro original.
-        import mediapipe as mp
+        from vision_runtime import mp
         view = cv2.resize(image, (960, height))
         padded = cv2.copyMakeBorder(view, 0, 500, 250, 250, cv2.BORDER_CONSTANT, value=(114,114,114))
         frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(padded, cv2.COLOR_BGR2RGB))
