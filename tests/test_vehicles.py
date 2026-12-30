@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 
 from monitor import AreaMonitor
-from plates import Registry, models, recognize
+from visits import Registry
 from vehicles import ambiguous
 
 
@@ -16,7 +16,6 @@ class VehicleTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.registry = Registry(Path(self.temp.name))
-        self.registry.submit = lambda *args: None
         self.camera = dict(id=1, type="intelbras", channel=5, name="Teste", dwell=1)
         self.rule = AreaMonitor(self.camera, self.registry)
 
@@ -31,24 +30,11 @@ class VehicleTests(unittest.TestCase):
         from monitor import near_vehicle
         return self.rule.traffic.process(vehicles, people, now, image, image, near_vehicle, self.rule.config)
 
-    def test_vehicle_names_follow_confirmed_plate(self):
-        import sqlite3
-        from contextlib import closing
-        reg = self.registry
-        with self.assertRaises(ValueError):
-            reg.name_vehicle("ABC1D23", "Azul")
-        reg.add(self.camera, "Carro", "Passagem")
-        with closing(sqlite3.connect(reg.db, isolation_level=None)) as db:
-            db.execute("UPDATE visits SET plate='ABC1D23'")
-            reg.name_vehicle("ABC1D23", "Azul")
-            reg.add(self.camera, "Carro", "Passagem")
-            self.assertEqual([r["description"] for r in reg.page(100,1,5)], [None,"Azul"])
-            reg.name_vehicle("ABC1D23", "")
-            self.assertIsNone(reg.page(100,1,5)[1]["description"])
-            reg.name_vehicle("ABC1D23", "Azul")
-            db.execute("UPDATE visits SET stamp=0")
-            reg.cleanup()
-            self.assertFalse(db.execute("SELECT * FROM vehicle_names").fetchall())
+    def test_visual_estimate(self):
+        visit = self.registry.add(self.camera, "Carro", "Passagem")
+        self.registry.estimate(visit, "Estimativa IA · prata")
+        self.assertEqual(self.registry.page(100,1,5)[0]["estimate"],"Estimativa IA · prata")
+        self.assertEqual(self.registry.page(100,1,4),[])
 
     def test_parked_then_moving(self):
         for i in range(10):
@@ -85,12 +71,3 @@ class VehicleTests(unittest.TestCase):
             self.assertEqual(tuple(image[80,30]),(30,30,255))
             self.assertEqual(tuple(image[80,180]),(100,240,180))
             self.assertEqual(self.rule.alerted,now>=1)
-
-    @unittest.skipUnless(Path("data/cct_s_v2_global.onnx").exists(), "Modelos locais opcionais")
-    def test_synthetic_plate(self):
-        image = np.full((260,600,3),75,np.uint8)
-        cv2.rectangle(image,(146,74),(454,185),(245,245,245),-1)
-        cv2.rectangle(image,(146,74),(454,94),(140,40,0),-1)
-        cv2.putText(image,"BRASIL",(270,90),0,.45,(255,255,255),1,16)
-        cv2.putText(image,"ABC1D23",(154,165),0,2.05,(0,0,0),5,16)
-        self.assertEqual(recognize(models(Path("data")),image),"ABC1D23")

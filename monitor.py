@@ -8,6 +8,9 @@ from areas import Pool, legacy, paused, validate_areas, validate_pause
 
 
 
+VEHICLES = {"car":"Carro","truck":"Caminhão","bus":"Ônibus","motorcycle":"Moto"}
+
+
 def settings(camera):
     default = "area" if camera["id"] <= 2 else "fall"
     return {
@@ -16,7 +19,8 @@ def settings(camera):
         "vehicle_zone": camera.get("vehicle_zone"),
         "areas": camera.get("areas", legacy(camera.get("zone",[0,0,1,1]),camera.get("vehicle_zone"))),
         "pause": camera.get("pause"),
-        "read_plates": camera.get("read_plates", False),
+        "vehicle_ai": camera.get("vehicle_ai",False),
+        "record_vehicles": camera.get("record_vehicles", False),
         "begin": camera.get("begin", "00:00"),
         "end": camera.get("end", "00:00"),
         "dwell": camera.get("dwell", 3),
@@ -36,7 +40,7 @@ def validate(config):
     validate_pause(config["pause"])
     if config["vehicle_zone"] is not None:
         validate_zone(config["vehicle_zone"])
-    if type(config["read_plates"]) is not bool:
+    if type(config["record_vehicles"]) is not bool or type(config.get("vehicle_ai",False)) is not bool:
         raise ValueError
 
 
@@ -130,7 +134,7 @@ class AreaMonitor:
             box = (max(0,(b.origin_x-250)/960), max(0,b.origin_y/height),
                    min(1,(b.origin_x+b.width-250)/960), min(1,(b.origin_y+b.height)/height))
             if box[2] > box[0] and box[3] > box[1]:
-                yield ("Moto" if category.category_name == "motorcycle" else "Carro", box)
+                yield (VEHICLES[category.category_name], box)
 
     def evaluate(self, people, objects, now, date, image, original=None, model=None):
         clock = date.strftime("%H:%M")
@@ -168,7 +172,7 @@ class AreaMonitor:
                         alert = warning
                     marked.update(p for p in people if contains(zone,p))
             else:
-                options = dict(config,vehicle_zone=zone,read_plates=False)
+                options = dict(config,vehicle_zone=zone)
                 selected = objects
                 if model is not None and not any(rule.in_space(options,box) for box in cars):
                     if extras is None and now-self.last_probe >= .45:
@@ -179,8 +183,13 @@ class AreaMonitor:
                     selected = objects + (extras or [])
                 rule.process(selected,people,now,image,raw,near_vehicle,options)
                 status = "Veículo monitorado" if rule.parked else "Aguardando veículo"
+                detail = rule.detail() if rule.parked else ""
+                if detail:
+                    status += " · " + detail
                 marked.update(rule.nearby_people)
                 event,warning = rule.guard_event,rule.warning
+                if event and detail:
+                    event += " · " + detail
                 if rule.confirmed:
                     alert = warning
             if event:
@@ -190,7 +199,7 @@ class AreaMonitor:
             elif warning:
                 warnings.append(name+" · "+warning)
             self.area_states[name] = dict(status=alert or warning or status, alert=bool(alert), pending=bool(warning))
-        if enabled and config["read_plates"] and model is not None:
+        if enabled and (config["record_vehicles"] or config["vehicle_ai"]) and model is not None:
             regions = [item["zone"] for item,_ in self.rules if item["kind"] == "person"]
             moving = [(kind,b) for kind,b in objects if any(contains(z,b) for z in regions)]
             active = self.traffic.process(moving,[],now,image,raw,near_vehicle,
@@ -231,14 +240,15 @@ class AreaMonitor:
                 if category == "person" and score >= .48:
                     candidates.append((bounds, score))
                 elif category == "motorcycle" or (category in ("car", "truck", "bus") and score >= .38):
-                    objects.append(("Moto" if category == "motorcycle" else "Carro", bounds))
+                    objects.append((VEHICLES[category], bounds))
                     cars.append(bounds)
             bikes = [t.box for t in self.traffic.tracks if t.kind == "Moto" and now-t.seen < 1]
             bikes.extend(box for kind, box in objects if kind == "Moto")
             people = [p for p, score in candidates if not ambiguous(p, score, bikes)]
         state, active, marked = self.evaluate(people, objects, now, datetime.now(), image, original,
                                                model if frame is not None else None)
-        colors = {"Pessoa": (100, 240, 180), "Moto": (34, 150, 255), "Carro": (255, 166, 48)}
+        colors = {"Pessoa": (100, 240, 180), "Moto": (34, 150, 255), "Carro": (255, 166, 48),
+                  "Caminhão": (220,100,190), "Ônibus": (90,190,245)}
         for kind, (x, y, r, b), action in active + [("Pessoa", p, "") for p in people]:
             color = colors[kind]
             person = (x,y,r,b)
@@ -246,6 +256,6 @@ class AreaMonitor:
                 color = (30, 30, 255)
             corner = max(0, int(x * width)), max(0, int(y * height))
             cv2.rectangle(image, corner, (int(r * width), int(b * height)), color, 2)
-            cv2.putText(image, kind + (" + pessoa" if action == "Possível interação" else ""),
+            cv2.putText(image, {"Caminhão":"Caminhao","Ônibus":"Onibus"}.get(kind,kind) + (" + pessoa" if action == "Possível interação" else ""),
                         (corner[0], max(17, corner[1]-5)), cv2.FONT_HERSHEY_SIMPLEX, .55, color, 2)
         return state

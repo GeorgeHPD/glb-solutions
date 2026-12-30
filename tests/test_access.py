@@ -83,14 +83,31 @@ class AccessTest(unittest.TestCase):
         self.assertEqual(client.get("/api/users").status_code,403)
         self.assertEqual(self.client.get("/api/users").json["users"],
                          [{"name":"owner","admin":True},{"name":"viewer","admin":False}])
+        self.assertEqual(client.post("/api/suggestions",headers=self.headers(client),json={"token":""}).status_code,403)
         self.assertEqual(client.get("/api/telegram").status_code,403)
         self.assertEqual(client.get("/api/updates").status_code,403)
         self.assertEqual(client.post("/api/updates",json={},headers=self.headers(client)).status_code,403)
         for path in ("/api/cameras","/api/users","/api/discover","/api/cameras/1/stop","/api/cameras/1/zone",
-                     "/api/groups","/api/telegram","/api/cameras/1/delete"):
+                     "/api/groups","/api/telegram","/api/backup","/api/cameras/1/delete"):
             self.assertEqual(client.post(path,headers=self.headers(client),json={}).status_code,403)
         self.client.post("/api/users",headers=headers,json={"name":"viewer","remove":True})
         self.assertEqual(client.get("/api/status").status_code,401)
+
+    def test_roles(self):
+        headers=self.sign_in()
+        def manage(**body):
+            return self.client.post("/api/users",json=body,headers=headers)
+        pw=secrets.token_hex(12)
+        self.assertEqual(manage(name="second",password=pw,admin=True).status_code,200)
+        token=server.accounts.login("second",pw)
+        self.assertTrue(server.accounts.lookup(token)[1])
+        self.assertEqual(manage(name="owner",admin=False,change_role=True).status_code,400)
+        self.assertEqual(manage(name="second",admin=False,change_role=True).status_code,200)
+        self.assertIsNone(server.accounts.lookup(token))
+        self.assertFalse(server.accounts.lookup(server.accounts.login("second",pw))[1])
+        self.assertEqual(manage(name="second",admin=True,change_role=True).status_code,200)
+        with self.assertRaises(ValueError):
+            server.accounts.create("other",pw,True)
 
     def test_password_minimum(self):
         for admin in (True, False):
@@ -145,6 +162,40 @@ class AccessTest(unittest.TestCase):
         self.assertEqual(update(group="Casa",name="Local",ids=[2,3]),200)
         self.assertEqual([c.get("group","") for c in server.cameras],["","Local","Local",""])
 
+    def test_suggestions(self):
+        headers=self.sign_in()
+        settings=server.suggestions
+        token="github_pat_"+secrets.token_hex(25)
+        with patch.object(settings,"path",Path(self.tmp.name)/"issues.enc"), patch.object(settings,"last",{}), patch("suggestions.publish",return_value=42) as publish:
+            def call(**body):
+                return self.client.post("/api/suggestions",headers=headers,json=body)
+            self.assertTrue(call(token=token).json["ready"])
+            self.assertNotIn(token.encode(),settings.path.read_bytes())
+            body=dict(kind="Erro",title="Teste",message="Descrição de teste")
+            self.assertEqual(call(**body).status_code,400)
+            publish.assert_not_called()
+            self.assertEqual(call(**body,confirmed=True).json["number"],42)
+            self.assertEqual(call(**body,confirmed=True).status_code,429)
+            publish.assert_called_once_with(token,"Erro","Teste","Descrição de teste")
+
+    def test_backup_roundtrip(self):
+        headers = self.sign_in()
+        def call(**body):
+            return self.client.post("/api/backup",headers=headers,json=body)
+        with patch.object(server,"alerts",server.Alerts(Path(self.tmp.name))) as alerts, patch.object(server,"restore_cameras"):
+            alerts.store([dict(id="one",enabled=True,token="sample-secret")])
+            server.cameras[0].update(group="Group",password="sample-password")
+            archive = call(action="export").json["backup"]
+            self.assertNotIn("sample-password",archive)
+            self.assertNotIn("sample-secret",archive)
+            server.cameras[0]["group"]="Changed"
+            self.assertEqual(call(action="restore",backup=archive[:-10]).status_code,400)
+            self.assertEqual(server.cameras[0]["group"],"Changed")
+            self.assertEqual(call(action="restore",backup=archive).status_code,200)
+            self.assertEqual(server.cameras[0]["group"],"Group")
+            self.assertFalse(alerts.load()[0]["enabled"])
+            self.assertEqual(camera_store.load(server.config_file)[0][0]["password"],"sample-password")
+
     def test_telegram(self):
         headers=self.sign_in()
         alerts=server.Alerts(Path(self.tmp.name))
@@ -179,14 +230,12 @@ class AccessTest(unittest.TestCase):
                 for _ in range(2):
                     alerts.dispatch(dict(event,simulation=False))
                 worker.return_value.start.assert_called_once()
-                targets,_=worker.call_args.kwargs["args"]
-                self.assertEqual([r["chat"] for _,r in targets],["123"])
-                alerts.send(targets,dict(event,simulation=False))
+                self.assertEqual([job[2]["chat"] for job in alerts.pending],["123"])
+                alerts.run()
                 for cid,chats in [(2,["-245"]),(3,["123","-245"])]:
                     alerts.dispatch(dict(event,simulation=False,id=cid))
-                    targets,ev=worker.call_args.kwargs["args"]
-                    self.assertEqual([r["chat"] for _,r in targets],chats)
-                    alerts.send(targets,ev)
+                    self.assertEqual([job[2]["chat"] for job in sorted(alerts.pending)],chats)
+                    alerts.run()
                 worker.reset_mock()
                 alerts.dispatch(dict(event,simulation=False,id=4))
                 worker.assert_not_called()

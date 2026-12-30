@@ -61,7 +61,6 @@ Use Python 3.12 e as bibliotecas de vídeo do sistema. Para o Ubuntu 26.04 prefi
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python plates.py
 python app.py
 ```
 
@@ -97,19 +96,17 @@ As duas primeiras posições começam em **Áreas**. As duas seguintes começam 
 - **Piscina** é um recurso experimental. Contorne a superfície da água. O painel alerta para presença no contorno, deslocamento rápido para baixo que pode indicar queda ou perda da detecção após presença. O horário de rua e a permanência não se aplicam. Reflexos, saltos, oclusões e pessoas sobrepostas podem gerar falsos alarmes e omissões. **Não detecta afogamento e não substitui supervisão direta e contínua.** Consulte as [orientações de prevenção do CDC](https://www.cdc.gov/drowning/prevention/index.html). Não simule acidentes na água.
 - **Postura e queda** segue uma pessoa com base no tronco e nas pernas. Possíveis quedas geram alertas.
 
-## Enquadramento, veículos e placas
+## Enquadramento e veículos
 
 1. Em **Enquadramento**, ajuste a proporção exibida. A escolha fica neste navegador por posição, fonte e canal.
 2. Para as áreas de pessoa e veículo, defina horário e permanência em **Configuração da câmera**. Horas iguais cobrem o dia inteiro.
 3. Contorne o veículo incluindo seu centro. A indicação muda para **Veículo monitorado** após 2 segundos de detecção estável. A ausência por mais de 1,25 segundo suspende os alertas daquela vaga.
 4. Se mudar o enquadramento físico da câmera, revise as áreas.
-5. O registro de passagens com tentativa de leitura de placas fica desativado por padrão. Para habilitar, marque a opção na configuração da câmera e salve. O centro da base do veículo em movimento precisa passar pela área pessoa.
-6. Abra **Veículos e placas** para ver passagens e possíveis interações da câmera selecionada. Use **Anteriores** para consultar outros registros e **Recentes** para retornar à atualização automática. O leitor procura placas brasileiras antigas e Mercosul. Só mostra a placa após duas leituras coincidentes na mesma ocorrência. Distância, reflexos, baixa resolução e velocidade podem causar erros ou impedir a leitura. Confira antes de usar o resultado.
+5. Ative **Registrar passagens na área pessoa** para registrar veículos em movimento. A aba **Veículos** mostra passagens e interações da câmera selecionada. A limpeza de registros após 30 dias ocorre na inicialização e ao registrar passagens.
+6. Para estimar marca, modelo e cor, instale o [Ollama](https://ollama.com/download/linux) no servidor e execute `ollama pull gemma3:4b`. Ative a opção de IA na câmera. O servidor usa a API local em `127.0.0.1:11434` para analisar um recorte do veículo estacionado por área ou em movimento na área pessoa. A opção ativa o registro de passagens. O processamento é assíncrono e pode exigir bastante memória e CPU. O tipo básico continua disponível sem Ollama. A estimativa pode errar ou chegar depois do alerta.
+7. Na área de veículo8. Na área de veículo, a pessoa precisa permanecer perto do veículo sem deslocamento significativo dos pés pelo tempo configurado. Comece com 3 segundos e ajuste conforme o movimento da rua. Uma passagem breve pode continuar gerando um alerta independente na área de pessoa. Proximidade não comprova contato.
 
-7. Em **Nomear veículo**, o administrador pode associar modelo e cor a uma placa confirmada. A descrição aparece para todos nas leituras da mesma placa em qualquer câmera. Para apagar, use **Editar nome** e salve em branco. A limpeza local remove o nome quando o último registro expira. O sistema não deduz o modelo pela imagem.
-8. Na área de veículo, a pessoa precisa permanecer perto do veículo sem deslocamento significativo dos pés pelo tempo configurado. Comece com 3 segundos e ajuste conforme o movimento da rua. Uma passagem breve pode continuar gerando um alerta independente na área de pessoa. Proximidade não comprova contato.
 
-Os modelos de [localização](https://github.com/ankandrew/open-image-models) e [leitura](https://github.com/ankandrew/fast-plate-ocr) são baixados por `python plates.py` (incluído em `instalar.sh`) e executados no servidor. O painel mantém metadados e placas em `data/vehicles.sqlite` por 30 dias, com limpeza na inicialização e periódica ao registrar passagens. Restrinja o acesso ao painel e à pasta de dados. Os recortes ficam em memória. Os registros de passagem e as placas ficam fora das mensagens do Telegram.
 
 ## DVR Intelbras MHDX
 
@@ -135,11 +132,11 @@ Na câmera IP ou no canal de DVR ao vivo, clique em **Ouvir câmera**. O som com
 
 ## Histórico e dados locais
 
-O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos e placas acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
+O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
 
 As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
 
-O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o único administrador. Em **Usuários**, consulte as contas e seus perfis, crie visualizadores ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e placas e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
+O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o primeiro administrador. Em **Usuários**, consulte as contas e seus perfis, crie usuários ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e veículos e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
 
 O diretório `data/`, arquivos de ambiente, chaves e modelos estão excluídos do Git. Evite colocar segredos no código ou usar `git add -f`. Use uma conta de DVR limitada à visualização e mantenha a rede de câmeras privada.
 
@@ -157,7 +154,19 @@ Os avisos são opcionais e vêm desativados. Entre como administrador e abra **T
 
 Uma câmera pode avisar vários destinos. Marcar um grupo seleciona as câmeras atuais. Ao mudar uma câmera de grupo ou trocar o canal do DVR, revise os destinos, pois o vínculo acompanha o cadastro da câmera. Destinos de versões anteriores mantêm a seleção de todas as câmeras atuais e futuras até que você desmarque essa opção.
 
-Os alertas incluem câmera, canal do DVR quando disponível, horário e descrição da ocorrência de pessoa, veículo, piscina ou queda. Escolha nomes que possam ser compartilhados com o chat. Simulações, imagens e leituras de placa ficam de fora. Alertas idênticos por câmera e canal são limitados a um a cada 30 segundos. Falhas de rede ou excesso de envios simultâneos podem causar perda de avisos. Consulte o último estado de envio no menu Telegram.
+Ative **Anexar foto** por destino se desejar compartilhar o quadro inteiro do alerta com todos os participantes. Fotos podem incluir pessoas e informações privadas. Simulações não enviam alertas. A fila mantém até 96 entregas em memória e é perdida ao reiniciar. Após falha, tenta novamente em 5, 20 e 60 segundos, a última vez só com texto. Pode haver duplicatas ou perdas. Alterar o destino cancela entregas pendentes para a configuração anterior.
+
+Ative o aviso de conexão para receber uma mensagem após 60 segundos sem vídeo e outra quando a imagem voltar. Aplica-se a DVR, IP e USB do servidor enquanto o serviço estiver ativo. Não detecta desligamento do servidor inteiro.
+
+## Administração e backup
+
+Em **Usuários**, escolha o perfil no cadastro ou altere o de outra conta. Mudanças encerram as sessões da conta alterada. Administradores têm acesso total. Rebaixe outro administrador antes de revogar seu acesso.
+
+Em **Backup e restauração**, salve o arquivo cifrado e guarde a chave `~/.config/monitoramento-inteligente/cameras.key` do usuário do serviço separadamente. A restauração exige a chave original, substitui câmeras, grupos, horários e Telegram e reinicia o monitoramento. Confira e reative os destinos. Contas, integração GitHub e históricos ficam fora do backup.
+
+## Sugestões e erros
+
+O administrador configura uma vez o envio no painel **Sugestões**. Use um [token fine-grained](https://github.com/settings/personal-access-tokens/new) de uma conta com acesso ao repositório GeorgeHPD/glb-solutions, limitado a esse repositório e a Issues com leitura e escrita. A credencial é cifrada no servidor. Qualquer usuário autenticado pode publicar pelo formulário usando a identidade dessa conta. As publicações são públicas. Não envie informações pessoais ou credenciais.
 
 O servidor grava a configuração cifrada em `data/telegram.enc` com a mesma chave das câmeras. Sem esse arquivo, as variáveis legadas `TELEGRAM_ENABLED=1`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` continuam enviando apenas possíveis quedas. Ao salvar pelo painel, a configuração local passa a ter prioridade.
 

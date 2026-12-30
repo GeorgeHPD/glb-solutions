@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import math
 from zones import contains
 import sqlite3
+import vehicle_ai
 
 import cv2
 import numpy as np
@@ -43,8 +44,6 @@ class Track:
     activity: float = -10
     visit: int = None
     label: str = ""
-    sampled: float = -1
-    samples: int = 0
     last_active: float = -10
 
     def observe(self, box, now, changed):
@@ -72,6 +71,7 @@ class Traffic:
     def clear_guard(self):
         self.event = None
         self.parked = None
+        self.estimate = {}
         self.first = self.seen = None
         self.near_since = self.last_near = None
         self.nearby_people = []
@@ -140,6 +140,9 @@ class Traffic:
             self.guard_event = self.warning
         self.confirmed = True
 
+    def detail(self):
+        return self.estimate.get("text",self.kind)
+
     def process(self, objects, people, now, image, original, near, config):
         self.event = None
         gray = cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), (320, 240))
@@ -147,16 +150,22 @@ class Traffic:
         self.previous = gray
         if config.get("vehicle_zone"):
             self.guard(objects, people, now, config, near, delta)
+            ai = config.get("vehicle_ai") and self.camera.get("type")!="simulation"
+            if self.parked and ai and not self.estimate:
+                self.estimate["text"] = self.kind + " · analisando"
+                vehicle_ai.submit(region(original,self.parked),
+                                  lambda text, result=self.estimate: result.update(text=text))
             if self.guard_event:
                 kind, box = self.kind, self.parked
                 label = "Possível interação" if self.interacted else "Pessoa próxima"
                 if self.registry and self.camera["type"] != "simulation":
                     try:
-                        self.registry.add(self.camera, kind, label)
+                        visit = self.registry.add(self.camera, kind, label)
+                        if ai:
+                            self.registry.estimate(visit,self.detail())
                     except sqlite3.Error:
                         self.registry.state = "Erro ao gravar registros"
-            if not config.get("read_plates"):
-                return []
+            return []
         self.tracks = [t for t in self.tracks if now-t.seen < 1.2]
         available = self.tracks.copy()
         active = []
@@ -190,19 +199,15 @@ class Traffic:
             active.append((kind, box, label))
             if track.label != label or now-track.last_active > 3:
                 track.label = label
-                track.samples = 0
                 track.visit = None
                 self.event = f"{kind} · {label.lower()}"
                 if self.registry:
                     try:
                         track.visit = self.registry.add(self.camera, kind, label)
+                        if config.get("vehicle_ai") and self.camera.get("type")!="simulation":
+                            vehicle_ai.submit(region(original,box),
+                                lambda text, visit=track.visit: self.registry.estimate(visit,text))
                     except sqlite3.Error:
                         self.registry.state = "Erro ao gravar registros"
             track.last_active = now
-            if config.get("read_plates") and track.visit and now-track.sampled >= .12 and track.samples < 16:
-                crop = region(original, box)
-                if crop.shape[0] >= 36 and crop.shape[1] >= 60:
-                    self.registry.submit(track.visit, crop)
-                    track.samples += 1
-                    track.sampled = now
         return active

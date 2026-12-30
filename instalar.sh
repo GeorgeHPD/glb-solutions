@@ -35,7 +35,6 @@ fi
 "$GLB_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3,12)'
 bash prepare.sh
 .venv/bin/python -c 'from app import create_pose, create_auxiliary; create_pose().close(); create_auxiliary("objects").close(); create_auxiliary("face").close()'
-.venv/bin/python plates.py || echo "Modelos de placas indisponíveis. Confira a rede antes de ativar a leitura."
 lan=${MONITOR_LAN:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1);exit}}' || true)}
 if ! .venv/bin/python -c 'import access,sys;sys.exit(not access.private_ipv4(sys.argv[1]))' "$lan"; then
   echo "Sem IPv4 privado detectado. Painel disponível apenas no servidor."

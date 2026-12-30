@@ -1,4 +1,6 @@
 import json
+import heapq
+import itertools
 import os
 import re
 import secrets
@@ -12,9 +14,19 @@ import camera_store
 
 def api(token, method, **params):
     try:
+        photo = params.pop("photo", None)
+        if photo:
+            boundary = secrets.token_hex(20)
+            fields = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                      for k, v in params.items()]
+            fields.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="alert.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
+            data = "".join(fields).encode() + photo + f"\r\n--{boundary}--\r\n".encode()
+            mime = "multipart/form-data; boundary=" + boundary
+        else:
+            data, mime = json.dumps(params).encode(), "application/json"
         req = urllib.request.Request(
             f"https://api.telegram.org/bot{token}/{method}",
-            data=json.dumps(params).encode(), headers={"Content-Type": "application/json"})
+            data=data, headers={"Content-Type": mime})
         with urllib.request.urlopen(req, timeout=8) as response:
             body = json.load(response)
             if body.get("ok"):
@@ -28,7 +40,10 @@ class Alerts:
     def __init__(self, folder):
         self.path = folder / "telegram.enc"
         self.lock = threading.RLock()
-        self.slots = threading.BoundedSemaphore(3)
+        self.pending = []
+        self.sequence = itertools.count()
+        self.ready = threading.Condition(self.lock)
+        self.running = False
         self.last = {}
         self.status = {}
         self.codes = {}
@@ -68,7 +83,7 @@ class Alerts:
         self.codes[code] = now + 600
         return dict(code=code, routes=[
             dict(id=r["id"], name=r["name"], chat=r["chat"], enabled=r["enabled"],
-                 saved=bool(r["token"]), ids=r["ids"], status=self.status.get(r["id"], ""),
+                 photos=r.get("photos",False), offline=r.get("offline",False), saved=bool(r["token"]), ids=r["ids"], status=self.status.get(r["id"], ""),
                  falls_only=not r.get("all_events")) for r in self.load()])
 
     def setup(self, body=None, camera_ids=()):
@@ -116,6 +131,7 @@ class Alerts:
                     raise ValueError("Este bot e chat já estão cadastrados. Edite o destino existente.")
                 new = dict(id=rid or secrets.token_hex(10), name=name.strip(), ids=ids,
                            enabled=body.get("enabled") is True, token=token, chat=chat,
+                           photos=body.get("photos") is True, offline=body.get("offline") is True,
                            all_events=body.get("falls_only") is not True)
                 self.store([new if r is old else r for r in routes] if old else routes+[new])
                 self.status.pop(rid,None)
@@ -141,8 +157,8 @@ class Alerts:
             return dict(ok=True)
         raise ValueError("Operação inválida.")
 
-    def dispatch(self, event):
-        if event["simulation"] or not event["alarm"]:
+    def dispatch(self, event, photo=None, connection=False):
+        if event["simulation"] or not (event["alarm"] or connection):
             return
         with self.lock:
             try:
@@ -157,35 +173,68 @@ class Alerts:
                     continue
                 if r["ids"] is not None and event["id"] not in r["ids"]:
                     continue
-                if not r.get("all_events") and event["message"] != "Possível queda":
+                if connection:
+                    if not r.get("offline"):
+                        continue
+                elif not r.get("all_events") and event["message"] != "Possível queda":
                     continue
                 key = (r["id"],event["id"],event.get("channel"),event["message"])
-                if key not in self.last:
+                if key not in self.last or event["message"] == "Possível queda":
                     targets.append((key,r))
             if not targets:
                 return
-            if not self.slots.acquire(False):
-                for _,r in targets:
-                    self.status[r["id"]] = "Telegram ocupado. Um alerta não foi enviado."
-                return
-            self.last.update((key,now) for key,_ in targets)
-            threading.Thread(target=self.send, args=(targets,event), daemon=True).start()
+            for key, route in targets:
+                snapshot = photo if route.get("photos") and not connection else None
+                if self.enqueue(route, event, snapshot, 0):
+                    self.last[key] = now
 
-    def send(self, targets, event):
+    def enqueue(self, route, event, photo, attempt):
+        # Called under self.lock. One ordered queue, no sleeping camera threads.
+        if len(self.pending) >= 96:
+            self.status[route["id"]] = "Fila cheia. Um alerta não foi enviado."
+            return False
+        due = time.monotonic() + (0, 5, 20, 60)[attempt]
+        heapq.heappush(self.pending, (due, next(self.sequence), route, event, photo, attempt))
+        self.status[route["id"]] = "Na fila" if not attempt else "Falha temporária. Nova tentativa agendada."
+        if not self.running:
+            self.running = True
+            threading.Thread(target=self.run, daemon=True).start()
+        self.ready.notify()
+        return True
+
+    def run(self):
+        while True:
+            with self.ready:
+                if not self.pending:
+                    self.running = False
+                    return
+                delay = self.pending[0][0] - time.monotonic()
+                if delay > 0:
+                    self.ready.wait(delay)
+                    continue
+                job = heapq.heappop(self.pending)
+            self.send(*job[2:])
+
+    def send(self, route, event, photo, attempt):
+        with self.lock:
+            if not any(item is route for item in self.config):
+                return
         channel = f' · Canal {event["channel"]}' if "channel" in event else ""
         text = f'GLB Solutions · {event["camera"]}{channel}\n{event["message"]}\n{event["time"]}'
         try:
-            for _,r in targets:
-                with self.lock:
-                    if not any(item is r for item in self.config):
-                        continue
-                try:
-                    api(r["token"], "sendMessage", chat_id=r["chat"], text=text)
-                    status = "Último alerta enviado em " + event["time"]
-                except ValueError:
-                    status = "Falha no envio do alerta de " + event["time"]
-                with self.lock:
-                    if any(item is r for item in self.config):
-                        self.status[r["id"]] = status
-        finally:
-            self.slots.release()
+            if photo and attempt < 3:
+                api(route["token"], "sendPhoto", chat_id=route["chat"], caption=text[:1024], photo=photo)
+            else:
+                api(route["token"], "sendMessage", chat_id=route["chat"], text=text[:4096])
+            status = "Alerta enviado em " + event["time"]
+            if photo and attempt == 3:
+                status += " (somente texto)"
+        except ValueError:
+            with self.lock:
+                if attempt < 3 and any(item is route for item in self.config):
+                    self.enqueue(route,event,photo,attempt+1)
+                    return
+            status = "Falha após 4 tentativas · " + event["time"]
+        with self.lock:
+            if any(item is route for item in self.config):
+                self.status[route["id"]] = status

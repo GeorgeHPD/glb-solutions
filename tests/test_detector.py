@@ -40,6 +40,46 @@ class Garage(unittest.TestCase):
         self.assertFalse(self.frame(2.9,[]))
 
 
+class BoxFalls(unittest.TestCase):
+    def test_pose_lost_and_recovery(self):
+        guard, detector = PresenceGuard(), FallDetector()
+        standing = (.4,.18,.6,.85)
+        down = (.25,.62,.80,.89)
+        events = []
+        for i,box in enumerate([standing]*4+[None]*3+[down]*6+[standing]*9):
+            now = i*.3
+            guard.scanned = now
+            guard.people = [(box,.86)] if box else []
+            guard.track_boxes(now,4/3)
+            detector.update(None,now,4/3)
+            detector.check_boxes(guard,now,None)
+            if detector.event:
+                events.append(detector.event)
+        self.assertEqual(events.count("Possível queda"),1)
+        self.assertFalse(detector.alerted)
+
+    def test_edge_needs_confirmed_reclining_person_and_descent(self):
+        for confirmed in (False,True):
+            p,d=PresenceGuard(),FallDetector()
+            if confirmed:
+                d.reclining_height,d.reclining_time=.66,1
+            for i,box in enumerate([(.1,.42,.59,.98)]*5+[(.3,.73,.68,1)]*2):
+                p.people=[(box,.56)]
+                p.scanned=i*.3
+                p.track_boxes(p.scanned,1.7)
+                d.check_boxes(p,p.scanned,None)
+                if i<6:
+                    self.assertFalse(d.alerted)
+            self.assertEqual(d.alerted,confirmed)
+
+    def test_no_alarm_from_sofa_or_unrelated_people(self):
+        guard = PresenceGuard()
+        for i,box in enumerate([(.1,.1,.25,.84)]*4+[(.6,.61,.99,.84)]*6):
+            guard.people = [(box,.95)]
+            guard.track_boxes(i*.3,4/3)
+            self.assertFalse(guard.descent)
+
+
 class Transitions(unittest.TestCase):
     upright = ((.5, .2), (.5, .45))
     lying = ((.26, .75), (.55, .76))

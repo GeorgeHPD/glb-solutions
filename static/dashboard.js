@@ -321,7 +321,8 @@ function fillForm() {
   byId('type').value = camera.type === 'browser' ? 'usb' : camera.type;
   areas = camera.areas;
   areaIndex = 0;
-  byId('read-plates').checked = Boolean(camera.read_plates);
+  byId('vehicle-ai').checked=!!camera.vehicle_ai;
+  byId('record-vehicles').checked = Boolean(camera.record_vehicles);
   for (const key of ['mode', 'begin', 'end', 'dwell']) byId(key).value = camera[key];
   editMode(false);
   byId('password').value = '';
@@ -609,7 +610,8 @@ byId('config').addEventListener('submit', async event => {
   body.mode = byId('mode').value;
   if(body.mode!=='fall') body.pause=scheduleValue();
   body.quality = Number(byId('quality').value);
-  body.read_plates = byId('read-plates').checked;
+  body.vehicle_ai=byId('vehicle-ai').checked;
+  body.record_vehicles = byId('record-vehicles').checked;
   body.begin = byId('begin').value;
   body.end = byId('end').value;
   body.dwell = Number(byId('dwell').value);
@@ -881,24 +883,11 @@ async function readVisits() {
       const detail = document.createElement('small');
       detail.textContent = entry.name + (entry.channel ? ' · Canal ' + entry.channel : '') +
         ' · ' + new Date(entry.stamp*1000).toLocaleString('pt-BR');
-      const plate = document.createElement(entry.plate ? 'code' : 'small');
-      plate.textContent = entry.plate || 'Sem leitura confirmada';
-      if (entry.description) title.textContent = entry.description + ' · ' + title.textContent;
-      row.append(title, detail, plate);
-      if (admin && entry.plate) {
-        const edit = document.createElement('button');
-        edit.type = 'button';
-        edit.textContent = entry.description ? 'Editar nome' : 'Nomear veículo';
-        edit.onclick = async () => {
-          const description = prompt('Nome para ' + entry.plate +
-            ' em todas as câmeras (modelo e cor, até 60 caracteres). Deixe vazio para remover.', entry.description || '');
-          if (description === null) return;
-          try {
-            await post('/api/vehicle-names', {plate:entry.plate, description});
-            readVisits();
-          } catch (error) { alert(error.message); }
-        };
-        row.append(' ', edit);
+      row.append(title, detail);
+      if(entry.estimate){
+        const estimate=document.createElement('small');
+        estimate.textContent=entry.estimate;
+        row.append(estimate);
       }
       list.append(row);
     }
@@ -955,6 +944,8 @@ function showDestination(route){
   byId('tg-future').onchange();
   cameraPicker(byId('tg-cameras'),route?.ids??(route?cameras.map(c=>c.id):[]));
   byId('tg-events').value=route?.falls_only?'fall':'all';
+  byId('tg-photos').checked=!!route?.photos;
+  byId('tg-offline').checked=!!route?.offline;
   byId('tg-enabled').checked=!!route?.enabled;
   byId('tg-delete').hidden=!route;
   byId('tg-result').textContent=route?.status||'';
@@ -1013,6 +1004,7 @@ async function telegramAction(action){
     const data=await post('/api/telegram',{action,id:tgRoute?.id||'',name:byId('tg-name').value,
       reuse:byId('tg-bot').value,token:byId('tg-token').value,chat:byId('tg-chat').value,
       kind:byId('tg-kind').value,code:tgData.code,enabled:byId('tg-enabled').checked,ids:future?null:ids,include_future:future,
+      photos:byId('tg-photos').checked,offline:byId('tg-offline').checked,
       falls_only:byId('tg-events').value==='fall'});
     if(tgData!==snapshot)return;
     if(action==='find'){
@@ -1035,7 +1027,52 @@ byId('tg-test').onclick=()=>telegramAction('test');
 byId('tg-delete').onclick=()=>telegramAction('delete');
 byId('tg-form').onsubmit=e=>{e.preventDefault();telegramAction('save');};
 
-byId('suggestions').onclick = () => byId('suggestion-dialog').showModal();
+const ideaResult=byId('idea-result');
+function feedbackReady(ready){
+  byId('idea-submit').disabled=!ready;
+  byId('idea-remove').hidden=!ready;
+  byId('idea-settings').open=admin && !ready;
+  ideaResult.textContent=ready?'':'Envio indisponível. Um administrador precisa configurar o GitHub.';
+}
+byId('suggestions').onclick=async()=>{
+  byId('suggestion-dialog').showModal();
+  byId('idea-submit').disabled=true;
+  try{
+    const response=await fetch('/api/suggestions',{cache:'no-store'});
+    feedbackReady((await response.json()).ready);
+  }catch{feedbackReady(false);}
+};
+byId('idea-kind').onchange=()=>{
+  byId('idea-label').textContent=byId('idea-kind').value==='Erro'?
+    'O que aconteceu? Quais passos reproduzem o erro?':'Qual melhoria você gostaria de ver?';
+};
+byId('suggestion-dialog').onclose=()=>{byId('idea-token').value='';byId('idea-confirm').checked=false;};
+async function saveIntegration(remove){
+  const token=remove?'':byId('idea-token').value.trim();
+  if(!remove && !token){ideaResult.textContent='Informe um token.';return;}
+  if(remove && !confirm('Desconectar o envio para todos?'))return;
+  try{
+    const data=await post('/api/suggestions',{token});
+    feedbackReady(data.ready);
+    ideaResult.textContent=data.ready?'Token salvo. As permissões serão verificadas no envio.':'Envio desconectado.';
+  }catch(e){ideaResult.textContent=e.message;}
+  finally{byId('idea-token').value='';}
+}
+byId('idea-save').onclick=()=>saveIntegration(false);
+byId('idea-remove').onclick=()=>saveIntegration(true);
+byId('feedback-form').onsubmit=async e=>{
+  e.preventDefault();
+  byId('idea-submit').disabled=true;
+  ideaResult.textContent='Enviando…';
+  try{
+    const result=await post('/api/suggestions',{kind:byId('idea-kind').value,title:byId('idea-title').value,
+      message:byId('idea-message').value,confirmed:byId('idea-confirm').checked});
+    ideaResult.textContent='Publicado no GitHub · #'+result.number;
+    byId('feedback-form').reset();
+    byId('idea-kind').onchange();
+  }catch(e){ideaResult.textContent=e.message;}
+  finally{byId('idea-submit').disabled=false;}
+};
 document.querySelectorAll('[data-close]').forEach(button => {
   button.onclick = () => button.closest('dialog').close();
 });
@@ -1089,6 +1126,16 @@ function userList(data) {
     badge.textContent = isAdmin?'Administrador':'Visualizador';
     row.append(label,badge);
     list.append(row);
+    if (name===document.querySelector('.account strong').textContent) continue;
+    const role=document.createElement('button');
+    role.className='secondary';
+    role.textContent=isAdmin?'Tornar visualizador':'Tornar administrador';
+    role.onclick=async()=>{
+      if(!confirm(role.textContent+' · '+name+'? A sessão desse usuário será encerrada.'))return;
+      try{ userList(await post('/api/users',{name,change_role:true,admin:!isAdmin})); }
+      catch(e){ byId('user-result').textContent=e.message; }
+    };
+    row.append(role);
     if (isAdmin) continue;
     const button = document.createElement('button');
     button.className = 'secondary';
@@ -1107,9 +1154,11 @@ byId('users').onclick = async () => {
 byId('user-form').onsubmit = async event => {
   event.preventDefault();
   try {
-    userList(await post('/api/users',{name:byId('viewer').value,password:byId('viewer-password').value}));
+    const grant=byId('new-role').value==='admin';
+    if(grant && !confirm('Conceder acesso administrativo total a esta conta?'))return;
+    userList(await post('/api/users',{name:byId('viewer').value,admin:grant,password:byId('viewer-password').value}));
     byId('user-form').reset();
-    byId('user-result').textContent = 'Visualizador criado.';
+    byId('user-result').textContent = 'Usuário criado.';
   } catch (error) { byId('user-result').textContent = error.message; }
 };
 
@@ -1383,6 +1432,38 @@ async function checkUpdates(mode){
   }
 }
 updateDialog.onclose=()=>clearTimeout(updateTimer);
+byId('backup').onclick=()=>{
+  byId('backup-status').textContent='';
+  byId('backup-file').value='';
+  byId('backup-dialog').showModal();
+};
+async function backupAction(restore){
+  const status=byId('backup-status');
+  const file=byId('backup-file').files[0];
+  if(restore && (!file || file.size>1900000)){
+    status.textContent='Selecione um backup .glb de até 1,9 MB.';
+    return;
+  }
+  if(restore && !confirm('Substituir todas as configurações de câmera e Telegram pelo backup?'))return;
+  byId('export-settings').disabled=byId('restore-settings').disabled=true;
+  try{
+    if(restore){
+      await post('/api/backup',{action:'restore',backup:await file.text()});
+      location.reload();
+    }else{
+      const data=await post('/api/backup',{action:'export'});
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([data.backup],{type:'application/octet-stream'}));
+      a.download='GLB-'+new Date().toISOString().replace(/[:.]/g,'-')+'.glb';
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      status.textContent='Confira o arquivo na pasta de downloads.';
+    }
+  }catch(error){status.textContent=error.message;}
+  finally{byId('export-settings').disabled=byId('restore-settings').disabled=false;}
+}
+byId('export-settings').onclick=()=>backupAction(false);
+byId('restore-settings').onclick=()=>backupAction(true);
 byId('updates').onclick=()=>checkUpdates('manual');
 byId('update-apply').onclick=async()=>{
   byId('update-apply').disabled=true;

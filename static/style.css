@@ -126,7 +126,6 @@ small, p, footer { color: var(--muted); }
 .legend span + span { border-color: #ff9622; }
 #visits li.moto::before { background: #ff9622; }
 #visits li.carro::before { background: #309aff; }
-#visits code { display: inline-block; margin-top: 7px; font: bold 1rem monospace; letter-spacing: .1em; border: 1px solid #98aac2; border-top: 4px solid #2153a7; padding: 3px 7px; border-radius: 4px; }
 .pages { margin-top: 10px; }
 .controls { justify-content: flex-start; }
 .secondary { background: #edf5ff; border-color: #cbdff5; color: var(--accent-dark); }
@@ -232,8 +231,8 @@ footer { font-size: .8rem; margin-top: 22px; }
 .account small { color: #b2c8d9; }
 #suggestion-dialog { max-width:min(520px,94vw); }
 #suggestion-dialog .actions { flex-wrap:wrap; }
-#suggestion-dialog a { color:#1653aa; font-weight:600; }
-#suggestion-dialog .new-idea { color:white; background:#1557c4; padding:10px 14px; border-radius:9px; text-decoration:none; }
+#idea-message { display:block; width:100%; padding:12px; font:inherit; border:1px solid #b5c8df; border-radius:9px; resize:vertical; }
+#idea-settings summary { cursor:pointer; color:#1653aa; font-weight:600; }
 .side-action { border: 1px solid #40657d; color: #d8ebfc; background: #193852; font-size: .87rem; }
 #add-camera { color: #83eee1; border-style: dashed; }
 .headline { display: flex; align-items: center; gap: 12px; }
@@ -312,7 +311,7 @@ dialog::backdrop { background: #061e37ad; }
 #schedule summary { cursor:pointer; font-weight:700; }
 #schedule > :not(summary) { margin-top:12px; }
 #schedule small { display:block; }
-#user-dialog,#organization,#tg-dialog { width:min(96%,520px); }
+#backup-dialog,#user-dialog,#organization,#tg-dialog { width:min(96%,520px); }
 .user-row { display:flex; flex-wrap:wrap; align-items:center; }
 .user-row > :first-child { flex:1; font-weight:700; }
 #tg-command { color:#1554ba; font-weight:700; background:white; padding:10px; border-radius:8px; }

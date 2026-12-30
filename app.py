@@ -11,11 +11,12 @@ import urllib.request
 from contextlib import ExitStack
 import monitor
 import areas
-from plates import Registry
+from visits import Registry
 from pathlib import Path
 from camera_audio import rtsp_url, audio_packets
 import access
 import updates
+from suggestions import Suggestions
 import camera_store
 from xml.etree import ElementTree
 
@@ -40,6 +41,8 @@ data_dir = Path(os.environ.get("MONITOR_DATA", "data"))
 data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 accounts = access.install(app, data_dir)
 updates.install(app)
+suggestions = Suggestions(data_dir)
+suggestions.install(app)
 alerts = Alerts(data_dir)
 registry = Registry(data_dir)
 config_file = data_dir / "cameras.json"
@@ -130,7 +133,7 @@ def public_camera(camera):
             "has_password": bool(camera.get("password"))}
 
 
-def record_event(camera, message, alarm=False):
+def record_event(camera, message, alarm=False, photo=None, connection=False):
     global event_error
     simulation = camera["type"] == "simulation"
     event = {"time": time.strftime("%d/%m/%Y %H:%M:%S"), "id": camera["id"],
@@ -148,7 +151,7 @@ def record_event(camera, message, alarm=False):
         except OSError:
             event_error = True
             app.logger.exception("Falha ao gravar histórico")
-    alerts.dispatch(event)
+    alerts.dispatch(event, photo, connection)
 
 
 @app.route("/api/telegram", methods=["GET","POST"])
@@ -168,6 +171,51 @@ def telegram_settings():
         return jsonify(error=str(error)),400
 
 
+@app.post("/api/backup")
+def backup_settings():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        return jsonify(error="Dados inválidos."), 400
+    try:
+        with lock, alerts.lock:
+            if body.get("action") == "export":
+                content = dict(format="glb-settings-1", cameras=cameras, routes=alerts.load())
+                data = camera_store.cipher(create=True).encrypt(json.dumps(content).encode())
+                if len(data) > 1900000:
+                    return jsonify(error="Configuração excede o limite de restauração."), 413
+                return jsonify(backup=data.decode())
+            archive = body.get("backup")
+            if body.get("action") != "restore" or not isinstance(archive, str):
+                raise ValueError
+            content = json.loads(camera_store.cipher().decrypt(archive.encode()))
+            if content["format"] != "glb-settings-1":
+                raise ValueError
+            restored = content["cameras"]
+            for camera in restored:
+                camera.update(monitor.settings(camera))
+                monitor.validate(camera)
+            routes = [dict(route, enabled=False) for route in content["routes"]]
+            previous = alerts.load()
+            alerts.store(routes)
+            try:
+                camera_store.store(config_file, restored)
+            except Exception:
+                alerts.store(previous)
+                raise
+            for cid in list(workers):
+                stop_camera(cid, persist=False)
+            alerts.pending.clear()
+            alerts.last.clear()
+            alerts.status.clear()
+            cameras[:] = restored
+            restore_cameras()
+            return jsonify(ok=True)
+    except (ValueError, KeyError, TypeError, camera_store.InvalidToken):
+        return jsonify(error="Arquivo inválido ou criado com outra chave."), 400
+    except (OSError, RuntimeError):
+        return jsonify(error="Confira a chave e as permissões do serviço."), 503
+
+
 class CameraWorker:
     def __init__(self, camera):
         self.camera = camera.copy()
@@ -182,12 +230,31 @@ class CameraWorker:
         self.area_states = {}
         self.alert_text = self.pause_name = ""
         self.last_frame = 0
+        self.offline = False
         self.frames = queue.Queue(maxsize=1)
         self.token = secrets.token_urlsafe(32) if camera["type"] == "browser" else None
         self.thread = threading.Thread(target=self.run, daemon=True)
 
     def start(self):
         self.thread.start()
+        if self.camera["type"] in ("rtsp","intelbras","usb"):
+            threading.Thread(target=self.watch,daemon=True).start()
+
+    def watch(self):
+        started = time.monotonic()
+        while not self.stop_event.wait(3):
+            with lock:
+                if self.stop_event.is_set():
+                    return
+                self.check_signal(time.monotonic() - (self.last_frame or started))
+
+    def check_signal(self, gap):
+        if not self.offline and gap >= 60:
+            self.offline = True
+            record_event(self.camera, "Câmera offline há pelo menos 60 s", False, None, True)
+        elif self.offline and gap < 10:
+            self.offline = False
+            record_event(self.camera, "Câmera online novamente", False, None, True)
 
     def run(self):
         area = self.camera["mode"] != "fall"
@@ -341,12 +408,10 @@ class CameraWorker:
                             state = detector.update(torso, now, width / height, landmarks, visible, image_warning)
                             if not simulation and not torso and not visible and not image_warning:
                                 state = presence.summary()
-                        if not self.stop_event.is_set():
-                            if area:
-                                for message, alarm in detector.messages:
-                                    record_event(camera,message,alarm)
-                            elif detector.event:
-                                record_event(camera, detector.event, detector.alerted)
+                            if not simulation and not image_warning:
+                                detector.check_boxes(presence, now, torso)
+                                if detector.alerted:
+                                    state = "Possível queda"
                         if landmarks:
                             connections = ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
                                            (11, 23), (12, 24), (23, 24), (23, 25), (25, 27),
@@ -364,9 +429,15 @@ class CameraWorker:
                             for point in points:
                                 cv2.circle(image, point, 6, color, -1)
                         ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, camera.get("quality",80)])
+                        jpeg = encoded.tobytes() if ok else None
+                        if not self.stop_event.is_set():
+                            messages = detector.messages if area else (
+                                [(detector.event, detector.alerted)] if detector.event else [])
+                            for message, alarm in messages:
+                                record_event(camera, message, alarm, jpeg if alarm else None)
                         if ok:
                             with lock:
-                                self.frame = encoded.tobytes()
+                                self.frame = jpeg
                                 self.frame_ready.notify_all()
                                 self.status = state
                                 self.motion = motion
@@ -486,18 +557,6 @@ def status():
                                  "alerted": workers[c["id"]].alerted if c["id"] in workers else False,
                                  "motion": workers[c["id"]].motion if c["id"] in workers else 0}
                                 for c in cameras], events=history, event_error=event_error, clock=time.strftime("%H:%M %Z"))
-
-
-@app.post("/api/vehicle-names")
-def name_vehicle():
-    data = request.get_json()
-    if not isinstance(data, dict):
-        return jsonify(error="Dados inválidos."), 400
-    try:
-        registry.name_vehicle(data.get("plate"), data.get("description"))
-    except ValueError as error:
-        return jsonify(error=str(error)), 400
-    return jsonify(ok=True)
 
 
 @app.get("/api/vehicles")

@@ -38,7 +38,7 @@ class Accounts:
         with self.db() as db:
             return bool(db.execute("SELECT 1 FROM users WHERE admin=1").fetchone())
 
-    def create(self, name, password, admin=False):
+    def create(self, name, password, admin=False, *, managed=False):
         if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{3,40}", name):
             raise ValueError("Use de 3 a 40 letras sem acentos, números, ponto, hífen ou sublinhado.")
         if not isinstance(password, str) or not 8 <= len(password.strip()) <= 128:
@@ -46,7 +46,7 @@ class Accounts:
         digest = generate_password_hash(password)
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if admin and db.execute("SELECT 1 FROM users WHERE admin=1").fetchone():
+            if admin and not managed and db.execute("SELECT 1 FROM users WHERE admin=1").fetchone():
                 raise ValueError("Administrador já configurado.")
             try:
                 db.execute("INSERT INTO users VALUES(?,?,?)", (name.lower(), digest, int(admin)))
@@ -72,7 +72,7 @@ class Accounts:
             return None
         token = secrets.token_urlsafe(32)
         with self.lock, self.db() as db:
-            if not db.execute("SELECT 1 FROM users WHERE name=? AND digest=?", (name,row[0])).fetchone():
+            if not db.execute("SELECT 1 FROM users WHERE name=? AND digest=? AND admin=?", (name,row[0],row[1])).fetchone():
                 return None
             now = time.monotonic()
             self.sessions = {k:v for k,v in self.sessions.items() if v[2] > now}
@@ -88,6 +88,18 @@ class Accounts:
             if session and session[2] > time.monotonic():
                 return session
             self.sessions.pop(token, None)
+
+    def assign_role(self, actor, name, admin):
+        if actor == name or type(admin) is not bool:
+            raise ValueError("Não é possível mudar o próprio perfil ou usar um perfil inválido.")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM users WHERE name=? AND admin=1",(actor,)).fetchone():
+                raise ValueError("Acesso administrativo necessário.")
+            if not db.execute("UPDATE users SET admin=? WHERE name=?",(int(admin),name)).rowcount:
+                raise ValueError("Usuário não encontrado.")
+            db.commit()
+            self.sessions = {k:v for k,v in self.sessions.items() if v[0] != name}
 
     def revoke(self, name):
         with self.lock, self.db() as db:
@@ -153,7 +165,7 @@ def install(app, folder):
                 return jsonify(error="JSON necessário"),415
             if not secrets.compare_digest(request.headers.get("X-CSRF-Token","").encode(),g.account[3].encode()):
                 abort(403)
-        if not g.account[1] and request.endpoint not in ("home","status","vehicles","stream","listen","logout"):
+        if not g.account[1] and request.endpoint not in ("home","status","vehicles","stream","listen","logout","suggestions"):
             return jsonify(error="Apenas administradores."),403
 
     @app.route("/login", methods=["GET","POST"])
@@ -213,7 +225,13 @@ def install(app, folder):
                 if body.get("remove") is True:
                     users.revoke(body["name"].lower())
                 else:
-                    users.create(body["name"],body.get("password"))
+                    admin = body.get("admin",False)
+                    if type(admin) is not bool:
+                        raise ValueError("Perfil inválido.")
+                    if body.get("change_role") is True:
+                        users.assign_role(g.account[0],body["name"].lower(),admin)
+                    else:
+                        users.create(body["name"],body.get("password"),admin,managed=True)
             except ValueError as exc:
                 return jsonify(error=str(exc)),400
         with users.db() as db:

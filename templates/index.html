@@ -20,6 +20,7 @@
       <div class="account">
         <strong>{{ username }}</strong><small>{{ "Administrador" if admin else "Visualizador" }}</small>
         <button class="admin-only side-action" id="users">Usuários</button>
+        <button class="admin-only side-action" id="backup">Backup e restauração</button>
         <button class="admin-only side-action" id="updates">Verificar atualizações</button>
         <button class="side-action" id="suggestions">Sugestões</button>
         <small>GLB Solutions · v{{ version }}</small>
@@ -76,7 +77,7 @@
       </div>
       </div>
       <section class="panel timeline">
-        <div class="side-tabs"><button id="events-tab" aria-pressed="true">Eventos</button><button id="vehicles-tab" aria-pressed="false">Veículos e placas</button></div>
+        <div class="side-tabs"><button id="events-tab" aria-pressed="true">Eventos</button><button id="vehicles-tab" aria-pressed="false">Veículos</button></div>
         <strong id="timeline-source"></strong>
         <div id="vehicle-panel" hidden>
           <div class="legend"><span>Carro</span><span>Moto</span></div>
@@ -110,7 +111,9 @@
                   <label>Permanência (s)<input id="dwell" type="number" min="1" max="300" required></label>
                 </div>
                 <small>Servidor agora <b id="clock"></b>. Horas iguais ativam a regra o dia todo.</small>
-                <label class="check"><input type="checkbox" id="read-plates"> Registrar passagens e tentar ler placas na área pessoa</label>
+                <label class="check"><input type="checkbox" id="record-vehicles"> Registrar passagens na área pessoa</label>
+                <label class="check"><input type="checkbox" id="vehicle-ai"> Estimar tipo, marca, modelo e cor com IA local</label>
+                <small>Experimental. Requer Ollama com gemma3:4b no servidor. Analisa veículos estacionados na área veículo e registra passagens na área pessoa. Pode errar.</small>
                 <button id="reset-zone" class="secondary" type="button">Expandir área selecionada para o quadro inteiro</button>
               </div>
             </div>
@@ -173,14 +176,24 @@
     <button id="end-feed">Sair da sequência</button>
   </div>
   <dialog id="suggestion-dialog" aria-labelledby="suggestion-title">
-    <h2 id="suggestion-title">Sugestões para o GLB Solutions</h2>
-    <p>Consulte as ideias da comunidade ou proponha uma melhoria. Para publicar, entre na sua conta do GitHub.</p>
-    <p><strong>As sugestões são públicas.</strong> Não inclua imagens das câmeras, placas, endereços, IPs, senhas ou tokens.</p>
-    <div class="actions">
-      <button type="button" class="secondary" data-close>Fechar</button>
-      <a href="https://github.com/GeorgeHPD/glb-solutions/issues?q=is%3Aissue+%22%5BSugest%C3%A3o%5D%22+in%3Atitle" target="_blank" rel="noopener noreferrer">Ver sugestões</a>
-      <a class="new-idea" href="https://github.com/GeorgeHPD/glb-solutions/issues/new?template=sugestao.yml" target="_blank" rel="noopener noreferrer">Sugerir no GitHub ↗</a>
-    </div>
+    <div class="actions"><h2 id="suggestion-title">Sugestões e erros</h2><button class="secondary" data-close>Fechar</button></div>
+    <form id="feedback-form">
+      <label>Quero<select id="idea-kind"><option value="Sugestão">Sugerir uma melhoria</option><option value="Erro">Reportar um erro</option></select></label>
+      <label>Título<input id="idea-title" required minlength="4" maxlength="100" placeholder="Resuma em uma frase"></label>
+      <label><span id="idea-label">Qual melhoria você gostaria de ver?</span>
+        <textarea rows="5" id="idea-message" required minlength="10" maxlength="3000"></textarea>
+      </label>
+      <small>Use apenas texto. Não inclua dados pessoais, endereços, senhas ou tokens. Não anexamos imagens ou dados do servidor.</small>
+      <label class="check"><input id="idea-confirm" type="checkbox" required> Autorizo publicar este título e descrição no GitHub público do projeto pela conta configurada.</label>
+      <button id="idea-submit" disabled>Enviar ao projeto</button>
+    </form>
+    <p role="status" id="idea-result"></p>
+    <details class="admin-only" id="idea-settings">
+      <summary>Configurar envio ao GitHub</summary>
+      <p>Use uma conta dedicada. No GitHub, crie um token fine-grained limitado ao repositório GeorgeHPD/glb-solutions com Issues em Read and write. A conta do token será a autora das publicações de todos os usuários deste painel.</p>
+      <label>Token do GitHub<input id="idea-token" type="password" autocomplete="new-password" placeholder="github_pat_…"></label>
+      <div class="actions"><button id="idea-save">Salvar token</button><button class="secondary" id="idea-remove">Desconectar</button></div>
+    </details>
   </dialog>
   <dialog id="rotation-dialog">
     <h2>Monitoramento sequencial</h2>
@@ -238,6 +251,17 @@
     <small id="update-warning" hidden>O vídeo será interrompido durante a reinicialização. Será preciso entrar novamente. Mantenha um backup de seus dados antes de instalar.</small>
     <div class="actions"><button type="button" class="secondary" data-close>Fechar</button><button id="update-apply" hidden>Atualizar agora</button></div>
   </dialog>
+  <dialog id="backup-dialog" aria-labelledby="backup-title">
+    <h2 id="backup-title">Backup e restauração</h2>
+    <p>Inclui câmeras, credenciais, grupos, áreas, horários e Telegram. Não inclui contas, histórico ou fotos.</p>
+    <p>Arquivo cifrado com a chave do servidor. Guarde uma cópia separada de <code>~/.config/monitoramento-inteligente/cameras.key</code>. Sem essa chave não será possível restaurar.</p>
+    <button id="export-settings">Baixar backup</button>
+    <hr>
+    <label>Restaurar um backup desta instalação<input type="file" id="backup-file" accept=".glb"></label>
+    <p>Baixe uma cópia atual antes de restaurar. A restauração substitui as configurações, reinicia as câmeras e deixa o Telegram desativado até você conferir os destinos.</p>
+    <p role="status" id="backup-status"></p>
+    <div class="actions"><button class="secondary" data-close>Fechar</button><button id="restore-settings">Restaurar arquivo</button></div>
+  </dialog>
   <dialog id="tg-dialog" aria-labelledby="tg-title">
     <div class="actions"><h2 id="tg-title">Alertas no Telegram</h2><button type="button" class="secondary" data-close>Fechar</button></div>
     <p><b>Um bot pode atender vários destinos.</b> Para avisar cinco pessoas juntas, crie um grupo com as cinco e cadastre um destino. Para mensagens privadas, cadastre cinco destinos usando o mesmo bot. O asterisco (*) indica campos obrigatórios.</p>
@@ -273,8 +297,12 @@
         <div id="tg-cameras"></div>
         <small>Marcar um grupo seleciona as câmeras atuais. A seleção acompanha a câmera mesmo se ela mudar de grupo.</small>
         <label>5. Ocorrências *<select id="tg-events"><option value="all">Todos os alertas · pessoa, veículo, piscina e queda</option><option value="fall">Somente possíveis quedas de postura</option></select></label>
+        <label class="check"><input type="checkbox" id="tg-photos"> Anexar foto do momento do alerta</label>
+        <small>O quadro inteiro pode incluir pessoas e dados pessoais. Todos no destino poderão ver e salvar a foto. Confira os participantes antes de ativar.</small>
+        <label class="check"><input type="checkbox" id="tg-offline"> Avisar após 60 s sem vídeo e ao voltar</label>
+        <small>Para câmeras IP, DVR e USB do servidor. Avisos de conexão são independentes do filtro de ocorrências e não têm foto.</small>
         <label class="check"><input type="checkbox" id="tg-enabled"> Ativar alertas neste destino</label>
-        <small>Para receber alertas, marque a ativação e salve. Desmarcado, o destino fica salvo e inativo. Somente texto com câmera, horário e ocorrência. Sem imagens, placas ou simulações.</small>
+        <small>Para receber alertas, marque a ativação e salve. Desmarcado, o destino fica salvo e inativo. Simulações não enviam alertas.</small>
         <div class="tg-footer"><span role="status" id="tg-result"></span>
           <div class="actions"><button type="button" class="secondary" id="tg-delete">Excluir destino</button><button>Salvar destino</button></div>
         </div>
@@ -283,14 +311,15 @@
   </dialog>
   <dialog id="user-dialog" aria-labelledby="user-dialog-title">
     <h2 id="user-dialog-title">Usuários</h2>
-    <p>O administrador do primeiro acesso gerencia câmeras, grupos, alertas e usuários.</p>
-    <p>Visualizadores podem assistir às câmeras, abrir grupos, usar a sequência e consultar eventos e placas. Não podem fazer alterações.</p>
+    <p>Administradores têm acesso total, inclusive a usuários, backups e alertas. Mudar o perfil encerra as sessões da conta alterada.</p>
+    <p>Visualizadores podem assistir às câmeras, abrir grupos, usar a sequência e consultar eventos e veículos. Não podem fazer alterações.</p>
     <div id="viewer-list"></div>
     <form id="user-form">
-      <label>Novo visualizador<input id="viewer" autocomplete="off" minlength="3" maxlength="40" required></label>
+      <label>Novo usuário<input id="viewer" autocomplete="off" minlength="3" maxlength="40" required></label>
       <label>Senha · mínimo 8 caracteres<input id="viewer-password" autocomplete="new-password" type="password" minlength="8" maxlength="128" required></label>
+      <label>Perfil<select id="new-role"><option value="viewer">Visualizador</option><option value="admin">Administrador</option></select></label>
       <span role="status" id="user-result"></span>
-      <div class="actions"><button type="button" class="secondary" data-close>Fechar</button><button>Criar visualizador</button></div>
+      <div class="actions"><button type="button" class="secondary" data-close>Fechar</button><button>Criar usuário</button></div>
     </form>
   </dialog>
 </body>

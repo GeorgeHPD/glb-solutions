@@ -22,6 +22,10 @@ class PresenceGuard:
         self.vehicles = []
         self.center = self.candidate = None
         self.hits = 0
+        self.edge_history = deque()
+        self.box_history = deque()
+        self.descent = False
+        self.standing = False
 
     def scan(self, model, frame, shape, now, brightness, variation):
         self.dim = brightness < 60 or variation < 18
@@ -38,6 +42,60 @@ class PresenceGuard:
                 self.people.append((box,label.score))
             elif label.score >= .45:
                 self.vehicles.append(box)
+
+        self.track_boxes(now, w/h)
+
+    def track_boxes(self, now, aspect):
+        """Independent fallback when pose estimation loses joints during a drop."""
+        self.descent = self.standing = False
+        history = self.box_history
+        while history and now-history[0][0] > 3.4:
+            history.popleft()
+        people = [p for p in self.people if p[1]>=.30]
+        if len(people) > 1:
+            history.clear()
+            self.edge_history.clear()
+            return
+        if not people:
+            return
+        (x,y,r,b), score = people[0]
+        cx, cy = (x+r)/2, (y+b)/2
+        # When a previously observed reclining person slips beyond the lower
+        # edge, the visible height shrinks and the person score often drops.
+        if not self.dim and not self.vehicles and score >= .30:
+            self.edge_history.append((now,cx,y,b,score,(r-x)*aspect))
+            while self.edge_history and now-self.edge_history[0][0]>4.6:
+                self.edge_history.popleft()
+        if score < (.72 if self.dim else .52) or any(
+                self.contains(box,(cx,cy)) for box in self.vehicles):
+            return
+        height, width = b-y, (r-x)*aspect
+        if min(width,height) < .07:
+            return
+        upright = height >= .27 and height > width*1.32
+        low = width > height*1.12 and b >= .60
+        history.append((now,cx,cy,height,b,upright,low))
+        if len(history)<3:
+            return
+        recent = list(history)[-3:]
+        if any(curr[0]-prev[0] > .55 for prev,curr in zip(recent,recent[1:])):
+            return
+        self.standing = all(p[5] for p in recent)
+        if not all(p[6] for p in recent) or now-recent[0][0] < .45:
+            return
+        start = recent[0][0]
+        for t,px,py,h,base,up,_ in history:
+            if not up or not 0 < start-t <= 1.65:
+                continue
+            stable = [p for p in history if p[5] and 0 <= t-p[0] <= .95
+                      and abs(p[1]-px)*aspect < .25*h and abs(p[2]-py)<.14*h]
+            if len(stable)<3 or t-stable[0][0]<.45:
+                continue
+            if all(abs(p[1]-px)*aspect < .85*h and p[2]-py>=.29*h
+                   and p[4]>=base-.07*h and p[3]<.78*h for p in recent):
+                self.descent = True
+                history.clear()
+                return
 
     @staticmethod
     def contains(box, point, margin=0):
@@ -104,6 +162,66 @@ class FallDetector:
         self.support = deque()
         self.slide = None
         self.return_height = None
+        self.box_recovery = None
+        self.reclining_time = -100
+        self.reclining_height = None
+
+    def edge_slide(self, presence, now):
+        samples = list(presence.edge_history)
+        if len(samples)<5 or now-samples[-1][0]>.35 or presence.dim or presence.vehicles:
+            return None
+        recent = samples[-2:]
+        start = recent[0][0]
+        if not .24 <= now-start <= 1.25 or not all(
+                bottom>.95 and top>.59 and width>1.15*(bottom-top)
+                for _,_,top,bottom,_,width in recent):
+            return None
+        stable = [s for s in samples[:-2] if 0<start-s[0]<=3.7 and s[4]>=.44
+                  and s[5]>s[3]-s[2] and all(
+                      p[2]-s[2]>.16 and abs(p[1]-s[1])<.42 and p[3]-p[2]<.76*(s[3]-s[2])
+                      for p in recent)]
+        if len(stable)<3 or stable[-1][0]-stable[0][0]<.45 or start-stable[-1][0]>3:
+            return None
+        if max(p[2] for p in stable)-min(p[2] for p in stable)>.12:
+            return None
+        if now-self.reclining_time<=3.5 and start-stable[-1][0]<=2.25:
+            return self.reclining_height
+        # Without reliable joints, require a third intermediate detection on
+        # the downward path, plus a clear horizontal displacement.
+        first = stable[-1]
+        if (now-start>=.5 and max(p[4] for p in stable)>=.5 and
+                abs(samples[-1][1]-first[1])>.15 and
+                any(first[0]<t<start and first[2]+.06<top<recent[0][2] and
+                    abs(x-first[1])<.30 and score>=.48 for t,x,top,_,score,_ in samples)):
+            return (first[2]+first[3])/2
+        return None
+
+    def check_boxes(self, presence, now, torso):
+        if torso and not self.alerted and self.candidate=="Deitado":
+            self.reclining_height = (torso[0][1]+torso[1][1])/2
+            self.reclining_time = now
+        edge = None if self.alerted else self.edge_slide(presence,now)
+        if self.alerted:
+            if not torso and presence.standing and now-presence.scanned<.4:
+                if self.box_recovery is None:
+                    self.box_recovery = now
+                elif now-self.box_recovery >= 1:
+                    self.alerted = False
+                    self.return_height = None
+                    self.event = "Retorno à postura vertical"
+                    self.box_recovery = None
+            else:
+                self.box_recovery = None
+        elif edge is not None or (presence.descent and now-presence.scanned < .4):
+            presence.edge_history.clear()
+            if edge is not None:
+                self.return_height = min(.80,edge+.06)
+            self.event = "Possível queda"
+            self.alerted = True
+            self.low_since = self.slide = self.recovery_since = None
+            self.support.clear()
+            self.baselines.clear()
+        presence.descent = False
 
     def support_drop(self, now, shoulder, hip, length, posture):
         """Look for a second descent from a stable seated or recumbent position."""
