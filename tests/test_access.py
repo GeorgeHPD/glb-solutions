@@ -24,6 +24,7 @@ class AccessTest(unittest.TestCase):
         for obj, name, value in [
             (accounts,"path",access.Accounts(Path(self.tmp.name)).path),
             (accounts,"sessions",{}),(accounts,"attempts",access.deque()),
+            (server,"whatsapp",server.WhatsApp(Path(self.tmp.name))),
             (server,"cameras",server.defaults()),(server,"workers",{}),(server,"events",[]),
             (server,"config_file",Path(self.tmp.name)/"cameras.json")]:
             ctx = patch.object(obj,name,value)
@@ -84,11 +85,13 @@ class AccessTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/users").json["users"],
                          [{"name":"owner","admin":True},{"name":"viewer","admin":False}])
         self.assertEqual(client.post("/api/suggestions",headers=self.headers(client),json={"token":""}).status_code,403)
+        self.assertEqual(client.get("/api/whatsapp").status_code,403)
+        self.assertEqual(client.get("/api/whatsapp/qr").status_code,403)
         self.assertEqual(client.get("/api/telegram").status_code,403)
         self.assertEqual(client.get("/api/updates").status_code,403)
         self.assertEqual(client.post("/api/updates",json={},headers=self.headers(client)).status_code,403)
         for path in ("/api/cameras","/api/users","/api/discover","/api/cameras/1/stop","/api/cameras/1/zone",
-                     "/api/groups","/api/telegram","/api/backup","/api/cameras/1/delete"):
+                     "/api/groups","/api/telegram","/api/whatsapp","/api/backup","/api/cameras/1/delete"):
             self.assertEqual(client.post(path,headers=self.headers(client),json={}).status_code,403)
         self.client.post("/api/users",headers=headers,json={"name":"viewer","remove":True})
         self.assertEqual(client.get("/api/status").status_code,401)
@@ -241,6 +244,24 @@ class AccessTest(unittest.TestCase):
                 worker.assert_not_called()
             self.assertEqual(len(submit("delete",id=rid).json["routes"]),1)
             self.assertEqual(alerts.reserved_ids(),[2,3])
+
+    def test_telegram_snapshot(self):
+        import time
+        headers=self.sign_in()
+        def send():
+            return self.client.post("/api/telegram",headers=headers,json=dict(
+                action="test_photo",token="123:"+secrets.token_hex(20),chat="-12",ids=[2],camera=2,photos=True))
+        with patch.object(server,"alerts",server.Alerts(Path(self.tmp.name))),patch("telegram.api") as api:
+            self.assertEqual(send().status_code,400)
+            worker=server.CameraWorker(server.cameras[1])
+            server.workers[2]=worker
+            worker.frame=b"current-frame"
+            self.assertEqual(send().status_code,400)
+            api.assert_not_called()
+            worker.last_frame=time.monotonic()
+            self.assertEqual(send().status_code,200)
+            self.assertEqual(api.call_args.kwargs["photo"],worker.frame)
+            self.assertEqual(api.call_args.args[1],"sendPhoto")
 
     def test_telegram_legacy(self):
         import json

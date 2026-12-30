@@ -2,9 +2,9 @@
 
 # GLB Solutions
 
-**Monitoramento de câmeras com análise local e alertas no Telegram**
+**Monitoramento de câmeras com análise local e alertas no Telegram e WhatsApp experimental**
 
-[Instalar no Ubuntu](#instalar) · [Configurar câmeras](#cameras) · [Usar o Ollama](#ollama) · [Configurar Telegram](#telegram) · [Atualizações](#atualizações) · [Licença](LICENSE.md)
+[Instalar no Ubuntu](#instalar) · [Configurar câmeras](#cameras) · [Usar o Ollama](#ollama) · [Telegram](#telegram) · [WhatsApp](#whatsapp) · [Atualizações](#atualizações) · [Licença](LICENSE.md)
 
 ![Painel do GLB Solutions com câmera da sala, detecção de postura, grupos e histórico de eventos](docs/painel.png)
 
@@ -154,12 +154,14 @@ Os avisos são opcionais e vêm desativados. Entre como administrador e abra **T
    - **Grupo** — adicione seu bot e permita que publique. Envie o comando mostrado trocando SeuBot pelo usuário real. Um grupo com cinco pessoas precisa de um único destino.
    - **Canal** — dê ao bot a permissão de administrador para publicar. Publique o código no canal e apague a postagem após localizar.
    - **Conversa privada** — cada pessoa precisa iniciar o bot e enviar o código da sua conversa. Para cinco pessoas, salve cinco destinos, reutilizando o bot.
-3. Clique em **Localizar chat pelo código**. Caso o bot use webhook, outro serviço leia as mensagens ou haja muitas mensagens pendentes, informe o ID numérico manualmente. Clique em **Enviar teste** e confira o destino antes de ativar.
+3. Clique em **Localizar chat pelo código**. Caso o bot use webhook, outro serviço leia as mensagens ou haja muitas mensagens pendentes, informe o ID numérico manualmente. Clique em **Testar texto** e confira o destino antes de ativar.
 4. Marque câmeras ou grupos e escolha as ocorrências. Marque **Ativar alertas neste destino** e clique em **Salvar destino**. Repita para outras conversas. Para interromper os envios a uma delas, desmarque a ativação e salve.
 
 Uma câmera pode avisar vários destinos. Marcar um grupo seleciona as câmeras atuais. Ao mudar uma câmera de grupo ou trocar o canal do DVR, revise os destinos, pois o vínculo acompanha o cadastro da câmera. Destinos de versões anteriores mantêm a seleção de todas as câmeras atuais e futuras até que você desmarque essa opção.
 
-Ative **Anexar foto** por destino se desejar compartilhar o quadro inteiro do alerta com todos os participantes. Fotos podem incluir pessoas e informações privadas. Simulações não enviam alertas. A fila mantém até 96 entregas em memória e é perdida ao reiniciar. Após falha, tenta novamente em 5, 20 e 60 segundos, a última vez só com texto. Pode haver duplicatas ou perdas. Alterar o destino cancela entregas pendentes para a configuração anterior.
+Para verificar a imagem antes de salvar, marque **Anexar foto**, escolha uma câmera real ao vivo entre as selecionadas e use **Enviar foto de teste**. Confirme a câmera e o chat. O botão **Testar texto** envia apenas texto. O teste de foto compartilha o quadro atual mesmo com o destino inativo. Para receber fotos dos próximos alertas, salve com **Ativar alertas neste destino** marcado. Consulte o último resultado ao reabrir o destino.
+
+Ative **Anexar foto** por destino se desejar compartilhar o quadro inteiro do alerta com todos os participantes. Fotos podem incluir pessoas e informações privadas. Simulações não enviam alertas. A fila mantém até 96 entregas em memória e é perdida ao reiniciar. Após falha, tenta novamente em 5, 20 e 60 segundos, com tentativa de envio como arquivo JPEG na terceira tentativa total e só texto na última. Pode haver duplicatas ou perdas. Alterar o destino cancela entregas pendentes para a configuração anterior.
 
 Ative o aviso de conexão para receber uma mensagem após 60 segundos sem vídeo e outra quando a imagem voltar. Aplica-se a DVR, IP e USB do servidor enquanto o serviço estiver ativo. Não detecta desligamento do servidor inteiro.
 
@@ -184,11 +186,36 @@ sudo journalctl -u monitoramento-inteligente -n 40 --no-pager
 
 Para interromper ou retomar, use `sudo systemctl stop monitoramento-inteligente` ou `sudo systemctl start monitoramento-inteligente`.
 
+<a id="whatsapp"></a>
+
+## WhatsApp · Beta
+
+> [!WARNING]
+> O [whatsapp-web.js](https://github.com/wwebjs/whatsapp-web.js) é um cliente não oficial. O vínculo pode parar de funcionar e o WhatsApp pode bloquear o número. Use um número dedicado e mantenha outro canal de alerta. O servidor vinculado passa a ter acesso à sessão da conta.
+
+A auditoria de dependências desta versão sinalizou sete alertas de gravidade alta na árvore do Puppeteer, ligados a `extract-zip` e `zod`. O instalador omite dependências opcionais e scripts de instalação. O conector usa Chrome já instalado com o protocolo CDP. Essas medidas não corrigem os pacotes sinalizados. Se você não aceitar esse risco, mantenha o conector desativado e use apenas Telegram.
+
+A integração vem desligada. No Ubuntu x86_64, instale o [Google Chrome estável para Linux](https://www.google.com/chrome/) pelo pacote oficial .deb. Depois de atualizar o painel, execute com o mesmo usuário que instalou o serviço. O script instala Node.js e npm se necessário e prepara o conector na versão ativa.
+
+```bash
+cd "$HOME/glb-solutions" &&
+if [ -d .deploy/active ]; then cd .deploy/active; fi &&
+bash instalar-whatsapp.sh
+```
+
+1. Entre como administrador e abra **WhatsApp · Beta → Vincular por QR Code**.
+2. No celular, abra **Dispositivos conectados → Conectar dispositivo** e escaneie o código na sua tela. Não compartilhe o QR Code.
+3. Selecione um grupo existente, marque as câmeras e os tipos de evento. **Testar texto** pede confirmação e envia uma mensagem real.
+4. Ative fotos se todos os participantes puderem receber imagens da câmera. Marque **Ativar alertas neste grupo** e salve. Repita para cada grupo. Os destinos do Telegram são independentes.
+5. Use **Desconectar** para suspender os grupos. Confirme a remoção do dispositivo também no celular.
+
+O conector usa um navegador sem janela, com perfil privado em `~/.local/share/glb-solutions/`. Não copie nem compartilhe essa pasta. A sessão é retomada ao reiniciar o serviço após um vínculo bem-sucedido. Após falha temporária, há até quatro tentativas automáticas de reconexão. Se o vínculo expirar, volte ao painel. A fila é mantida em memória e pode perder ou duplicar mensagens. Uma mensagem enviada ao WhatsApp não confirma leitura pelos participantes.
+
 ## Administração e backup
 
 Em **Usuários**, escolha o perfil no cadastro ou altere o de outra conta. Mudanças encerram as sessões da conta alterada. Administradores têm acesso total. Rebaixe outro administrador antes de revogar seu acesso.
 
-Em **Backup e restauração**, salve o arquivo cifrado e guarde a chave `~/.config/monitoramento-inteligente/cameras.key` do usuário do serviço separadamente. A restauração exige a chave original, substitui câmeras, grupos, horários e Telegram e reinicia o monitoramento. Confira e reative os destinos. Contas, integração GitHub e históricos ficam fora do backup.
+Em **Backup e restauração**, salve o arquivo cifrado e guarde a chave `~/.config/monitoramento-inteligente/cameras.key` do usuário do serviço separadamente. A restauração exige a chave original, substitui câmeras, grupos, horários e destinos do Telegram e do WhatsApp e reinicia o monitoramento. Confira e reative os destinos. Contas, sessão do WhatsApp, integração GitHub e históricos ficam fora do backup.
 
 ## Acesso externo
 

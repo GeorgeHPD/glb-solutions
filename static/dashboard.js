@@ -951,6 +951,7 @@ function showDestination(route){
   cameraPicker(byId('tg-cameras'),route?.ids??(route?cameras.map(c=>c.id):[]));
   byId('tg-events').value=route?.falls_only?'fall':'all';
   byId('tg-photos').checked=!!route?.photos;
+  updatePhotoTest();
   byId('tg-offline').checked=!!route?.offline;
   byId('tg-enabled').checked=!!route?.enabled;
   byId('tg-delete').hidden=!route;
@@ -996,20 +997,36 @@ byId('telegram').onclick=async()=>{
     byId('tg-dialog').showModal();
   } catch(e){alert(e.message);}
 };
+function updatePhotoTest(){
+  byId('tg-photo-test').hidden=!byId('tg-photos').checked;
+  const checked=[...byId('tg-cameras').querySelectorAll('.pick-camera:checked')].map(el=>Number(el.value));
+  const choices=cameras.filter(c=>c.live && c.type!=='simulation' && (byId('tg-future').checked || checked.includes(c.id)));
+  byId('tg-photo-camera').replaceChildren(new Option('Escolha uma câmera ao vivo',''),...choices.map(c=>new Option(c.name,c.id)));
+}
+byId('tg-photos').onchange=updatePhotoTest;
+byId('tg-cameras').addEventListener('change',updatePhotoTest);
+byId('tg-future').addEventListener('change',updatePhotoTest);
+byId('tg-send-photo').onclick=()=>telegramAction('test_photo');
 byId('tg-dialog').onclose=()=>byId('tg-form').reset();
 async function telegramAction(action){
   if(action==='delete' && !confirm('Excluir o destino “'+tgRoute.name+'”? As câmeras serão preservadas.'))return;
   const result=byId('tg-result');
   const future=byId('tg-future').checked;
   const ids=[...byId('tg-cameras').querySelectorAll('.pick-camera:checked')].map(i=>Number(i.value));
+  const camera=Number(byId('tg-photo-camera').value);
+  if(action==='test_photo'){
+    if(!camera){result.textContent='Escolha uma câmera real ao vivo.';return;}
+    if(!confirm('Enviar a imagem atual de '+byId('tg-photo-camera').selectedOptions[0].text+' para o chat '+byId('tg-chat').value+'?'))return;
+    if(future && !ids.includes(camera))ids.push(camera);
+  }
   const controls=byId('tg-dialog').querySelectorAll('button,input,select');
   controls.forEach(b=>b.disabled=true);
   const snapshot=tgData;
   result.textContent='Aguarde…';
   try {
-    const data=await post('/api/telegram',{action,id:tgRoute?.id||'',name:byId('tg-name').value,
+    const data=await post('/api/telegram',{action,camera,id:tgRoute?.id||'',name:byId('tg-name').value,
       reuse:byId('tg-bot').value,token:byId('tg-token').value,chat:byId('tg-chat').value,
-      kind:byId('tg-kind').value,code:tgData.code,enabled:byId('tg-enabled').checked,ids:future?null:ids,include_future:future,
+      kind:byId('tg-kind').value,code:tgData.code,enabled:byId('tg-enabled').checked,ids:future && action!=='test_photo'?null:ids,include_future:future,
       photos:byId('tg-photos').checked,offline:byId('tg-offline').checked,
       falls_only:byId('tg-events').value==='fall'});
     if(tgData!==snapshot)return;
@@ -1019,7 +1036,8 @@ async function telegramAction(action){
       telegramInstructions();
       byId('tg-link').open=false;
       result.textContent='Chat encontrado. Envie um teste antes de salvar.';
-    } else if(action==='test') result.textContent='Teste enviado. Confira no Telegram.';
+    } else if(action==='test_photo')result.textContent='Foto enviada. Confira o destino e salve a configuração.';
+    else if(action==='test') result.textContent='Teste enviado. Confira no Telegram.';
     else {
       tgData=data;
       showDestination(data.routes.find(r=>r.id===data.selected)||data.routes[0]);

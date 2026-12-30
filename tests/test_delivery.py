@@ -65,6 +65,8 @@ class Delivery(unittest.TestCase):
             self.alerts.config=[]
             self.alerts.run()
             self.assertEqual(api.call_count,4)
+            self.assertEqual(api.call_args_list[2].args[1],"sendDocument")
+            self.assertEqual(api.call_args_list[2].kwargs["photo"],b"image")
 
     def test_photo_upload(self):
         with patch("telegram.urllib.request.urlopen") as http:

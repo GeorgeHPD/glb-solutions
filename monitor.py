@@ -144,6 +144,7 @@ class AreaMonitor:
         config = self.config
         self.pause_name = config["pause"]["name"] if paused(config["pause"],date) else ""
         enabled = not self.pause_name and scheduled(config["begin"],config["end"],clock)
+        self.message_kinds = {}
         self.messages, self.area_states = [], {}
         alarms, warnings, marked, active = [], [], set(), []
         raw = image if original is None else original
@@ -196,6 +197,7 @@ class AreaMonitor:
                 if rule.confirmed:
                     alert = warning
             if event:
+                self.message_kinds[name+" · "+event] = kind
                 self.messages.append((name+" · "+event, True))
             if alert:
                 alarms.append(name+" · "+alert)

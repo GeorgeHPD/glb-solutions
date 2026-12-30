@@ -7,6 +7,7 @@ import secrets
 import threading
 import time
 import urllib.request
+from urllib.error import HTTPError
 from http.client import HTTPException
 
 import camera_store
@@ -19,7 +20,8 @@ def api(token, method, **params):
             boundary = secrets.token_hex(20)
             fields = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
                       for k, v in params.items()]
-            fields.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="alert.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
+            field = "document" if method=="sendDocument" else "photo"
+            fields.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="alert.jpg"\r\nContent-Type: image/jpeg\r\n\r\n')
             data = "".join(fields).encode() + photo + f"\r\n--{boundary}--\r\n".encode()
             mime = "multipart/form-data; boundary=" + boundary
         else:
@@ -27,10 +29,15 @@ def api(token, method, **params):
         req = urllib.request.Request(
             f"https://api.telegram.org/bot{token}/{method}",
             data=data, headers={"Content-Type": mime})
-        with urllib.request.urlopen(req, timeout=8) as response:
+        with urllib.request.urlopen(req, timeout=20 if photo else 8) as response:
             body = json.load(response)
             if body.get("ok"):
                 return body["result"]
+    except HTTPError as error:
+        if error.code in (400,403) and method in ("sendPhoto","sendDocument"):
+            raise ValueError("Telegram recusou a imagem. Confira o chat e a permissão para enviar mídia.") from None
+        if error.code==429:
+            raise ValueError("Limite temporário de envios do Telegram.") from None
     except (OSError, HTTPException, ValueError, KeyError):
         pass
     raise ValueError("Falha no Telegram. Confira a conexão, o token e o chat.")
@@ -86,7 +93,7 @@ class Alerts:
                  photos=r.get("photos",False), offline=r.get("offline",False), saved=bool(r["token"]), ids=r["ids"], status=self.status.get(r["id"], ""),
                  falls_only=not r.get("all_events")) for r in self.load()])
 
-    def setup(self, body=None, camera_ids=()):
+    def setup(self, body=None, camera_ids=(), snapshot=None):
         with self.lock:
             routes = self.load()
             if body is None:
@@ -152,10 +159,24 @@ class Alerts:
                         if self.codes.pop(code,0) > time.monotonic():
                             return dict(chat=str(msg["chat"]["id"]), code=self.public()["code"])
             raise ValueError("Confira o tipo de destino e envie o código como nova mensagem. Se o bot usa webhook, informe o ID numérico.")
+        if action == "test_photo":
+            if not snapshot or body.get("photos") is not True:
+                raise ValueError("Ative Anexar foto e selecione uma câmera ao vivo.")
+            api(token,"sendPhoto",chat_id=chat,photo=snapshot,caption="GLB Solutions · Teste de foto")
+            return dict(ok=True)
         if action == "test":
             api(token, "sendMessage", chat_id=chat, text="GLB Solutions · Teste de alertas")
             return dict(ok=True)
         raise ValueError("Operação inválida.")
+
+    def configured(self, route):
+        return bool(route["token"] and route["chat"])
+
+    def deliver(self, route, text, photo, attempt=0):
+        if photo:
+            api(route["token"], "sendDocument" if attempt==2 else "sendPhoto", chat_id=route["chat"], caption=text[:1024], photo=photo)
+        else:
+            api(route["token"], "sendMessage", chat_id=route["chat"], text=text[:4096])
 
     def dispatch(self, event, photo=None, connection=False):
         if event["simulation"] or not (event["alarm"] or connection):
@@ -169,13 +190,15 @@ class Alerts:
             self.last = {k:v for k,v in self.last.items() if now-v < 30}
             targets = []
             for r in routes:
-                if not r["enabled"] or not r["token"] or not r["chat"]:
+                if not r["enabled"] or not self.configured(r):
                     continue
                 if r["ids"] is not None and event["id"] not in r["ids"]:
                     continue
                 if connection:
                     if not r.get("offline"):
                         continue
+                elif "events" in r and event.get("kind") not in r["events"]:
+                    continue
                 elif not r.get("all_events") and event["message"] not in ("Possível queda","Possível queda · IA local"):
                     continue
                 key = (r["id"],event["id"],event.get("channel"),event["message"])
@@ -215,6 +238,9 @@ class Alerts:
                 job = heapq.heappop(self.pending)
             self.send(*job[2:])
 
+    def media_label(self,attempt):
+        return "imagem como arquivo" if attempt==2 else "foto enviada"
+
     def send(self, route, event, photo, attempt):
         with self.lock:
             if not any(item is route for item in self.config):
@@ -222,19 +248,20 @@ class Alerts:
         channel = f' · Canal {event["channel"]}' if "channel" in event else ""
         text = f'GLB Solutions · {event["camera"]}{channel}\n{event["message"]}\n{event["time"]}'
         try:
-            if photo and attempt < 3:
-                api(route["token"], "sendPhoto", chat_id=route["chat"], caption=text[:1024], photo=photo)
-            else:
-                api(route["token"], "sendMessage", chat_id=route["chat"], text=text[:4096])
+            self.deliver(route, text, photo if attempt < 3 else None, attempt)
             status = "Alerta enviado em " + event["time"]
             if photo and attempt == 3:
-                status += " (somente texto)"
-        except ValueError:
+                status += " (falha na imagem, somente texto)"
+            elif photo:
+                status += " · " + self.media_label(attempt)
+            elif event["alarm"] and route.get("photos"):
+                status += " · imagem indisponível"
+        except ValueError as error:
             with self.lock:
                 if attempt < 3 and any(item is route for item in self.config):
                     self.enqueue(route,event,photo,attempt+1)
                     return
-            status = "Falha após 4 tentativas · " + event["time"]
+            status = "Falha após 4 tentativas · " + event["time"] + " · " + str(error)
         with self.lock:
             if any(item is route for item in self.config):
                 self.status[route["id"]] = status

@@ -6,6 +6,7 @@
   <title>GLB Solutions</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='whatsapp.js') }}"></script>
 </head>
 <body data-admin="{{ '1' if admin else '0' }}" data-csrf="{{ csrf }}">
   <div class="shell">
@@ -17,6 +18,7 @@
       <button class="admin-only side-action" id="add-camera">＋ Adicionar câmera</button>
       <button class="admin-only side-action" id="organize">Grupos</button>
       <button class="admin-only side-action" id="telegram">Telegram</button>
+      <button class="admin-only side-action" id="whatsapp">WhatsApp · Beta</button>
       <div class="account">
         <strong>{{ username }}</strong><small>{{ "Administrador" if admin else "Visualizador" }}</small>
         <button class="admin-only side-action" id="users">Usuários</button>
@@ -260,14 +262,47 @@
   </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <h2 id="backup-title">Backup e restauração</h2>
-    <p>Inclui câmeras, credenciais, grupos, áreas, horários e Telegram. Não inclui contas, histórico ou fotos.</p>
+    <p>Inclui câmeras, credenciais, grupos, áreas, horários e destinos do Telegram e WhatsApp. Não inclui a sessão do WhatsApp, contas, histórico ou fotos.</p>
     <p>Arquivo cifrado com a chave do servidor. Guarde uma cópia separada de <code>~/.config/monitoramento-inteligente/cameras.key</code>. Sem essa chave não será possível restaurar.</p>
     <button id="export-settings">Baixar backup</button>
     <hr>
     <label>Restaurar um backup desta instalação<input type="file" id="backup-file" accept=".glb"></label>
-    <p>Baixe uma cópia atual antes de restaurar. A restauração substitui as configurações, reinicia as câmeras e deixa o Telegram desativado até você conferir os destinos.</p>
+    <p>Baixe uma cópia atual antes de restaurar. A restauração substitui as configurações, reinicia as câmeras e deixa os destinos de Telegram e WhatsApp desativados até você conferir os destinos.</p>
     <p role="status" id="backup-status"></p>
     <div class="actions"><button class="secondary" data-close>Fechar</button><button id="restore-settings">Restaurar arquivo</button></div>
+  </dialog>
+  <dialog id="wa-dialog" aria-labelledby="wa-title">
+    <div class="actions"><h2 id="wa-title">WhatsApp · Experimental</h2><button class="secondary" data-close>Fechar</button></div>
+    <p>Integração não oficial. O número pode ser bloqueado ou desconectado. Há avisos de segurança em dependências do conector. Consulte o README antes de vincular. Prefira um número dedicado e mantenha o Telegram como alternativa.</p>
+    <div class="actions"><strong id="wa-state" role="status"></strong>
+      <button id="wa-connect">Vincular por QR Code</button>
+      <button id="wa-disconnect" class="secondary" hidden>Desconectar</button>
+    </div>
+    <details><summary>Como conectar</summary>
+      <p>No Ubuntu, execute o instalador opcional indicado no README. Clique em Vincular e, no celular, abra WhatsApp → Dispositivos conectados → Conectar dispositivo. Escaneie o código. Não compartilhe o QR Code. Vincular concede ao servidor acesso à sua sessão.</p>
+    </details>
+    <img id="wa-qr" width="320" height="320" alt="Código de vínculo do WhatsApp" hidden>
+    <div id="wa-routes"></div>
+    <div id="wa-config" hidden>
+      <div class="actions"><label>Grupo do WhatsApp<select id="wa-group"></select></label>
+      <button id="wa-refresh" class="secondary">Atualizar grupos</button></div>
+      <form id="wa-form" hidden>
+        <strong>Câmeras deste grupo</strong>
+        <div id="wa-cameras"></div>
+        <fieldset id="wa-events"><legend>Alertas</legend>
+          <label class="check"><input type="checkbox" value="fall"> Queda e revisão por IA</label>
+          <label class="check"><input type="checkbox" value="person"> Pessoa na área</label>
+          <label class="check"><input type="checkbox" value="vehicle"> Proximidade de veículo</label>
+          <label class="check"><input type="checkbox" value="pool"> Piscina</label>
+          <label class="check"><input type="checkbox" id="wa-offline"> Perda e retorno de vídeo</label>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="wa-photos"> Anexar foto do alerta</label>
+        <small>Todos os participantes podem salvar a imagem inteira. Avisos de conexão não incluem fotos.</small>
+        <label class="check"><input type="checkbox" id="wa-enabled"> Ativar alertas neste grupo</label>
+        <div class="actions"><button type="button" id="wa-test" class="secondary">Testar texto</button><button>Salvar grupo</button></div>
+      </form>
+    </div>
+    <p id="wa-result" role="status"></p>
   </dialog>
   <dialog id="tg-dialog" aria-labelledby="tg-title">
     <div class="actions"><h2 id="tg-title">Alertas no Telegram</h2><button type="button" class="secondary" data-close>Fechar</button></div>
@@ -297,7 +332,7 @@
           <button type="button" class="secondary" id="tg-renew">Gerar novo código</button>
           <button type="button" class="secondary" id="tg-find">Localizar chat pelo código</button>
         </details>
-        <div class="actions"><label>ID do chat *<input required id="tg-chat" placeholder="Automático ou manual"></label><button type="button" class="secondary" id="tg-test">Enviar teste</button></div>
+        <div class="actions"><label>ID do chat *<input required id="tg-chat" placeholder="Automático ou manual"></label><button type="button" class="secondary" id="tg-test">Testar texto</button></div>
         <small>O ID é preenchido ao localizar o chat. Se já souber o ID numérico, informe-o com o sinal de menos quando houver. O teste é opcional e envia uma mensagem real mesmo com alertas desativados.</small>
         <strong>4. Câmeras deste destino * · escolha pelo menos uma</strong>
         <label class="check" id="tg-future-label"><input type="checkbox" id="tg-future"> Todas as câmeras atuais e futuras (configuração anterior)</label>
@@ -305,6 +340,10 @@
         <small>Marcar um grupo seleciona as câmeras atuais. A seleção acompanha a câmera mesmo se ela mudar de grupo.</small>
         <label>5. Ocorrências *<select id="tg-events"><option value="all">Todos os alertas · pessoa, veículo, piscina e queda</option><option value="fall">Somente possíveis quedas de postura</option></select></label>
         <label class="check"><input type="checkbox" id="tg-photos"> Anexar foto do momento do alerta</label>
+        <div id="tg-photo-test" hidden>
+          <label>Câmera para testar a foto<select id="tg-photo-camera"></select></label>
+          <button class="secondary" type="button" id="tg-send-photo">Enviar foto de teste</button>
+        </div>
         <small>O quadro inteiro pode incluir pessoas e dados pessoais. Todos no destino poderão ver e salvar a foto. Confira os participantes antes de ativar.</small>
         <label class="check"><input type="checkbox" id="tg-offline"> Avisar após 60 s sem vídeo e ao voltar</label>
         <small>Para câmeras IP, DVR e USB do servidor. Avisos de conexão são independentes do filtro de ocorrências e não têm foto.</small>

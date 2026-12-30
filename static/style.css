@@ -326,6 +326,20 @@ dialog::backdrop { background: #061e37ad; }
 .user-row > :first-child { flex:1; font-weight:700; }
 #tg-command { color:#1554ba; font-weight:700; background:white; padding:10px; border-radius:8px; }
 #tg-result:empty,#org-error:empty { display:none; }
+#wa-dialog { width:min(96%,680px); max-height:92vh; }
+#wa-dialog .actions { flex-wrap:wrap; align-items:center; }
+#wa-dialog .actions label { flex:1; min-width:180px; }
+#wa-dialog details { margin:14px 0; color:#28567e; }
+#wa-dialog summary { cursor:pointer; }
+#wa-qr { display:block; max-width:100%; height:auto; margin:auto; }
+#wa-form { margin:0; gap:12px; }
+#wa-form label { margin:4px 0; }
+#wa-cameras { max-height:180px; overflow:auto; }
+#wa-cameras,#wa-events { padding:10px; border:1px solid #c7d4e7; border-radius:10px; }
+#wa-routes>div { display:flex; align-items:center; gap:12px; border-bottom:1px solid #d4deec; padding:8px 0; }
+#wa-routes span { flex:1; overflow-wrap:anywhere; }
+#wa-result { position:sticky; bottom:0; background:white; color:#124b87; font-weight:600; }
+#wa-result:empty { display:none; }
 #tg-dialog { width:min(96%,950px); max-height:92vh; }
 .tg-layout { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,2.25fr); gap:24px; align-items:start; }
 #tg-form { margin:0; gap:12px; min-width:0; }

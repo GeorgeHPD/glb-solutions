@@ -34,6 +34,7 @@ from hmac import compare_digest
 from detector import FallDetector, PresenceGuard
 from rtsp_reader import LatestFrame, green_artifact
 from telegram import Alerts
+from wa_alerts import WhatsApp
 from usb_cameras import list_usb_cameras, open_usb_camera
 
 app = Flask(__name__)
@@ -45,6 +46,7 @@ updates.install(app)
 suggestions = Suggestions(data_dir)
 suggestions.install(app)
 alerts = Alerts(data_dir)
+whatsapp = WhatsApp(data_dir)
 registry = Registry(data_dir)
 config_file = data_dir / "cameras.json"
 lock = threading.RLock()
@@ -134,7 +136,7 @@ def public_camera(camera):
             "has_password": bool(camera.get("password"))}
 
 
-def record_event(camera, message, alarm=False, photo=None, connection=False):
+def record_event(camera, message, alarm=False, photo=None, connection=False, kind=None):
     global event_error
     simulation = camera["type"] == "simulation"
     event = {"time": time.strftime("%d/%m/%Y %H:%M:%S"), "id": camera["id"],
@@ -153,6 +155,29 @@ def record_event(camera, message, alarm=False, photo=None, connection=False):
             event_error = True
             app.logger.exception("Falha ao gravar histórico")
     alerts.dispatch(event, photo, connection)
+    category = "fall" if camera["mode"]=="fall" else kind
+    whatsapp.dispatch(dict(event,kind=category),photo,connection)
+
+
+@app.get("/api/whatsapp/qr")
+def whatsapp_qr():
+    with whatsapp.bridge.lock:
+        code = whatsapp.bridge.qr
+    return Response(code, mimetype="image/png") if code else Response(status=404)
+
+
+@app.route("/api/whatsapp",methods=["GET","POST"])
+def whatsapp_settings():
+    try:
+        if request.method=="GET":
+            return jsonify(whatsapp.snapshot())
+        with lock:
+            ids = {camera["id"] for camera in cameras}
+        return jsonify(whatsapp.setup(request.get_json(),ids))
+    except (OSError,RuntimeError,camera_store.InvalidToken):
+        return jsonify(error="Confira as dependências, permissões e a chave do WhatsApp."),503
+    except ValueError as error:
+        return jsonify(error=str(error)),400
 
 
 @app.route("/api/telegram", methods=["GET","POST"])
@@ -165,7 +190,16 @@ def telegram_settings():
             return jsonify(error="Dados inválidos."),400
         with lock:
             ids = {camera["id"] for camera in cameras}
-        return jsonify(alerts.setup(body, ids))
+            snapshot = None
+            if body.get("action")=="test_photo":
+                cid=body.get("camera")
+                worker=workers.get(cid) if type(cid) is int else None
+                if (not worker or worker.camera["type"]=="simulation" or not worker.frame
+                        or not isinstance(body.get("ids"),list) or cid not in body["ids"]
+                        or time.monotonic()-worker.last_frame>3):
+                    return jsonify(error="Escolha uma câmera real ao vivo entre as marcadas."),400
+                snapshot=worker.frame
+        return jsonify(alerts.setup(body, ids, snapshot))
     except (OSError, RuntimeError, camera_store.InvalidToken):
         return jsonify(error="Confira a chave e as permissões do serviço."),503
     except ValueError as error:
@@ -178,9 +212,9 @@ def backup_settings():
     if not isinstance(body, dict):
         return jsonify(error="Dados inválidos."), 400
     try:
-        with lock, alerts.lock:
+        with lock, alerts.lock, whatsapp.lock:
             if body.get("action") == "export":
-                content = dict(format="glb-settings-1", cameras=cameras, routes=alerts.load())
+                content = dict(format="glb-settings-1", cameras=cameras, routes=alerts.load(), whatsapp=whatsapp.load())
                 data = camera_store.cipher(create=True).encrypt(json.dumps(content).encode())
                 if len(data) > 1900000:
                     return jsonify(error="Configuração excede o limite de restauração."), 413
@@ -196,15 +230,24 @@ def backup_settings():
                 camera.update(monitor.settings(camera))
                 monitor.validate(camera)
             routes = [dict(route, enabled=False) for route in content["routes"]]
+            previous_wa = whatsapp.load()
+            restored_wa = [dict(route,enabled=False) for route in content.get("whatsapp",previous_wa)]
             previous = alerts.load()
             alerts.store(routes)
             try:
+                if previous_wa or restored_wa:
+                    whatsapp.store(restored_wa)
                 camera_store.store(config_file, restored)
             except Exception:
                 alerts.store(previous)
+                if whatsapp.config is not previous_wa:
+                    whatsapp.store(previous_wa)
                 raise
             for cid in list(workers):
                 stop_camera(cid, persist=False)
+            whatsapp.pending.clear()
+            whatsapp.last.clear()
+            whatsapp.status.clear()
             alerts.pending.clear()
             alerts.last.clear()
             alerts.status.clear()
@@ -448,7 +491,8 @@ class CameraWorker:
                             messages = detector.messages if area else (
                                 [(detector.event, detector.alerted)] if detector.event else [])
                             for message, alarm in messages:
-                                record_event(camera, message, alarm, jpeg if alarm else None)
+                                kind = detector.message_kinds.get(message) if area and alarm else None
+                                record_event(camera, message, alarm, jpeg if alarm else None, False, kind)
                         if ok:
                             with lock:
                                 self.frame = jpeg
@@ -511,6 +555,7 @@ def stop_camera(camera_id, persist=True):
 
 
 def restore_cameras():
+    whatsapp.bridge.resume()
     if migrate:
         save()
     for camera in cameras:
@@ -533,7 +578,7 @@ def add_camera():
         camera = defaults()[1]
         # Never reuse a deleted camera's Telegram subscription after history rotates.
         try:
-            reserved = alerts.reserved_ids()
+            reserved = alerts.reserved_ids() + whatsapp.reserved_ids()
         except (ValueError, OSError, RuntimeError, camera_store.InvalidToken):
             return jsonify(error="Confira a chave das configurações do Telegram."),503
         camera.update(id=max([0]+reserved+[c["id"] for c in cameras]+[e.get("id",0) for e in events])+1, name=body["name"].strip(),

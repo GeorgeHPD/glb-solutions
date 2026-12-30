@@ -18,6 +18,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Validar conector opcional sem vincular uma conta
+        run: |
+          bash -n instalar-whatsapp.sh
+          npm --prefix whatsapp ci --omit=optional --ignore-scripts --no-audit --no-fund
+          node --test whatsapp/bridge.test.cjs
       - name: Baixar a versão original no servidor temporário
         if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-24.04'
         run: git clone --depth 1 --branch v1.0.0 https://github.com/GeorgeHPD/glb-solutions.git previous
