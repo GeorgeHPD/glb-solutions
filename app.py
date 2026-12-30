@@ -8,13 +8,12 @@ import socket
 import threading
 import time
 import urllib.request
-from collections import deque
 from contextlib import ExitStack
 import monitor
 import areas
 from plates import Registry
 from pathlib import Path
-from urllib.parse import quote
+from camera_audio import rtsp_url, audio_packets
 import access
 import updates
 import camera_store
@@ -49,7 +48,6 @@ event_file = data_dir / "events.json"
 events = json.loads(event_file.read_text(encoding="utf-8")) if event_file.exists() else []
 event_error = False
 workers = {}
-stopped_traces = {}
 model_lock = threading.Lock()
 model_url = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
              "pose_landmarker_lite/float16/1/pose_landmarker_lite.task")
@@ -184,29 +182,11 @@ class CameraWorker:
         self.alert_text = self.pause_name = ""
         self.last_frame = 0
         self.frames = queue.Queue(maxsize=1)
-        self.trace = deque(maxlen=1200)
         self.token = secrets.token_urlsafe(32) if camera["type"] == "browser" else None
         self.thread = threading.Thread(target=self.run, daemon=True)
 
     def start(self):
         self.thread.start()
-
-    def trace_frame(self, now, detector, presence, raw, accepted, warning):
-        # Relative measurements only. Never include source names, URLs or frames.
-        row = dict(state=self.status, event=detector.event, accepted=accepted,
-                   low_light=presence.dim, person_hits=presence.hits if now-presence.hit < .85 else 0,
-                   drop=detector.drop, pending=self.pending, alarm=self.alerted,
-                   low_seconds=round(detector.low_duration,3) if self.pending or detector.event=="Possível queda" else 0,
-                   reason=warning or ("Presença não confirmada" if raw and not accepted else detector.reason))
-        if raw:
-            row["shoulder"],row["hip"] = [[round(float(v),4) for v in point] for point in raw]
-        if detector.slide:
-            row["low_seconds"] = round(detector.slide[1]-detector.slide[0],3)
-        if detector.return_height is not None:
-            row["reason"] = "Possível queda a partir de apoio"
-        self.trace.append((now,row))
-        while self.trace and now-self.trace[0][0] > 90:
-            self.trace.popleft()
 
     def run(self):
         area = self.camera["mode"] != "fall"
@@ -226,16 +206,7 @@ class CameraWorker:
                     if camera["type"] == "usb":
                         capture = open_usb_camera(cv2, camera)
                     else:
-                        host = camera["host"]
-                        auth = ""
-                        if camera["username"]:
-                            auth = quote(camera["username"], safe="") + ":" + quote(camera["password"], safe="") + "@"
-                        if camera["type"] == "intelbras":
-                            path = (f'cam/realmonitor?channel={camera.get("channel", 1)}'
-                                    f'&subtype={camera.get("subtype", 0)}')
-                        else:
-                            path = camera["stream"]
-                        url = f'rtsp://{auth}{host}:{camera["port"]}/{path}'
+                        url = rtsp_url(camera)
                         capture = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [
                             cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
                             cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000,
@@ -261,7 +232,6 @@ class CameraWorker:
                         now = time.monotonic()
                         landmarks = None
                         image_warning = None
-                        raw_torso = None
                         if simulation:
                             image = np.full((480, 640, 3), (35, 45, 38), dtype=np.uint8)
                             phase = (now - start) % 12
@@ -337,7 +307,6 @@ class CameraWorker:
                                 hip = midpoint((23, 24))
                                 if shoulder and hip:
                                     torso = None if area else (shoulder, hip)
-                                    raw_torso = torso
                                 if not torso or not presence.accept(torso, landmarks, now, image.shape):
                                     torso = landmarks = None
                         height, width = image.shape[:2]
@@ -404,9 +373,6 @@ class CameraWorker:
                                 self.alerted = detector.alerted
                                 self.pending = (detector.low_since is not None or (not area and detector.slide is not None)) and not detector.alerted
                                 self.last_frame = now
-                                if not area:
-                                    self.trace_frame(now, detector, presence, raw_torso or torso,
-                                                     torso is not None, image_warning)
                             delay = 1
                             if interrupted and not self.stop_event.is_set():
                                 record_event(camera, "Vídeo restabelecido")
@@ -431,32 +397,10 @@ class CameraWorker:
             delay = min(10, delay * 2)
 
 
-def recent_trace(camera_id, now):
-    """Called under lock. A stop/start must not discard the previous frames."""
-    worker = workers.get(camera_id)
-    trace = worker.trace if worker else stopped_traces.get(camera_id)
-    while trace and now-trace[0][0] > 90:
-        trace.popleft()
-    if not trace:
-        stopped_traces.pop(camera_id, None)
-    return trace
-
-
-def trace_info(camera_id):
-    trace = recent_trace(camera_id, time.monotonic())
-    if trace:
-        return dict(seconds=round(trace[-1][0]-trace[0][0],1), samples=len(trace))
-    return None
-
-
 def start_camera(camera_id, persist=True):
     with lock:
         if camera_id not in workers:
             worker = CameraWorker(camera_for(camera_id))
-            previous = recent_trace(camera_id, time.monotonic())
-            if previous and worker.camera["mode"] == "fall":
-                worker.trace.extend(previous)
-            stopped_traces.pop(camera_id, None)
             workers[camera_id] = worker
             worker.start()
             record_event(worker.camera, "Câmera iniciada")
@@ -470,8 +414,6 @@ def stop_camera(camera_id, persist=True):
         worker = workers.pop(camera_id, None)
         if worker:
             worker.stop_event.set()
-            if worker.trace and camera_for(camera_id):
-                stopped_traces[camera_id] = worker.trace.copy()
             record_event(worker.camera, "Câmera parada")
         if persist:
             camera_for(camera_id)["enabled"] = False
@@ -522,27 +464,13 @@ def add_camera():
         return jsonify(id=camera["id"]),201
 
 
-@app.get("/api/cameras/<int:camera_id>/fall-trace")
-def fall_trace(camera_id):
-    with lock:
-        camera = camera_for(camera_id)
-        if not camera or camera["mode"] != "fall":
-            return jsonify(error="Inicie a câmera em Postura e queda."),404
-        now = time.monotonic()
-        rows = [dict(row, seconds_ago=round(now-t,3)) for t,row in (recent_trace(camera_id,now) or ())]
-        simulation = camera["type"]=="simulation"
-    if not rows:
-        return jsonify(error="Sem amostras recentes."),404
-    response = jsonify(version=3, camera_id=camera_id, simulation=simulation, samples=rows)
-    response.headers["Content-Disposition"] = f'attachment; filename=diagnostico-queda-cam{camera_id}-{time.strftime("%Y%m%d-%H%M%S")}.json'
-    return response
-
-
 @app.get("/api/status")
 def status():
     with lock:
+        camera = camera_for(request.args.get("camera",type=int))
+        channel = camera.get("channel") if camera and camera["type"]=="intelbras" else None
+        history = [e for e in events if e.get("id")==camera["id"] and e.get("channel")==channel] if camera else []
         return jsonify(cameras=[{**public_camera(c), "running": c["id"] in workers,
-                                 "trace": trace_info(c["id"]) if g.account[1] and c["mode"]=="fall" else None,
                                  "resolution": workers[c["id"]].resolution if c["id"] in workers else "",
                                  "status": workers[c["id"]].status if c["id"] in workers else "Desligada",
                                  "live": c["id"] in workers and workers[c["id"]].frame is not None
@@ -553,13 +481,19 @@ def status():
                                  "pause_name": workers[c["id"]].pause_name if c["id"] in workers else "",
                                  "alerted": workers[c["id"]].alerted if c["id"] in workers else False,
                                  "motion": workers[c["id"]].motion if c["id"] in workers else 0}
-                                for c in cameras], events=events, event_error=event_error, clock=time.strftime("%H:%M %Z"))
+                                for c in cameras], events=history, event_error=event_error, clock=time.strftime("%H:%M %Z"))
 
 
 @app.get("/api/vehicles")
 def vehicles():
     before = request.args.get("before", 2**63-1, type=int)
-    rows = registry.page(max(0, min(before, 2**63-1)))
+    with lock:
+        camera = camera_for(request.args.get("camera",type=int))
+        if not camera:
+            return jsonify(error="Selecione uma câmera."),404
+        channel = camera.get("channel") if camera["type"]=="intelbras" else None
+        camera_id = camera["id"]
+    rows = registry.page(max(0, min(before, 2**63-1)), camera_id, channel)
     return jsonify(entries=rows[:30], more=len(rows)>30, state=registry.state)
 
 
@@ -633,8 +567,6 @@ def configure(camera_id):
             return jsonify(error="Digite a senha novamente ao mudar de endereço ou fonte."),400
         running = camera_id in workers
         stop_camera(camera_id, persist=False)
-        source_keys = ("type","host","port","stream","channel","usb_id","browser_device","mode")
-        previous_source = tuple(camera.get(k) for k in source_keys)
         if kind == camera["type"] == "intelbras" and camera["channel"] != channel:
             options.update(channel_areas(camera, channel))
         camera.update(options)
@@ -644,8 +576,6 @@ def configure(camera_id):
                       username=str(body.get("username", "")),
                       password=("" if body.get("clear_password") else body.get("password") or camera["password"]))
         camera["enabled"] = running and kind != "browser"
-        if previous_source != tuple(camera.get(k) for k in source_keys):
-            stopped_traces.pop(camera_id,None)
         save()
         if camera["enabled"]:
             start_camera(camera_id, persist=False)
@@ -704,7 +634,6 @@ def delete_camera(camera_id):
             cameras.insert(index,camera)
             return jsonify(error="Falha ao salvar"),500
         stop_camera(camera_id,persist=False)
-        stopped_traces.pop(camera_id,None)
         record_event(camera,"Câmera excluída")
     return jsonify(ok=True)
 
@@ -786,10 +715,7 @@ def switch_channel(camera_id):
                 return jsonify(error="Falha ao salvar o canal."), 500
             if camera_id in workers:
                 stop_camera(camera_id, persist=False)
-                stopped_traces.pop(camera_id,None)
                 start_camera(camera_id, persist=False)
-            else:
-                stopped_traces.pop(camera_id,None)
         return jsonify(channel=channel)
 
 
@@ -879,6 +805,23 @@ def discover():
     except OSError:
         return jsonify(error="Não foi possível pesquisar nesta rede"), 503
     return jsonify(addresses=sorted(found))
+
+
+@app.get("/audio/<int:camera_id>")
+def listen(camera_id):
+    token = g.token
+    with lock:
+        worker = workers.get(camera_id)
+        if not worker or worker.camera["type"] not in ("rtsp","intelbras") or not worker.frame:
+            return jsonify(error="Áudio indisponível."),404
+        camera = worker.camera.copy()
+
+    def active():
+        return not worker.stop_event.is_set() and bool(accounts.lookup(token))
+
+    response = Response(audio_packets(camera,active),mimetype="audio/mpeg")
+    response.headers["X-Accel-Buffering"] = "no"
+    return response
 
 
 @app.get("/stream/<int:camera_id>")

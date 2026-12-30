@@ -109,6 +109,11 @@ small, p, footer { color: var(--muted); }
 .framing, .side-tabs, .pages, .legend, #intrusion { display: flex; align-items: center; gap: 8px; }
 .framing { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .84rem; }
 .framing select { width: auto; padding: 5px 9px; }
+.framing { flex-wrap:wrap; }
+#listen { margin-left:auto; font-size:.82rem; padding:7px 12px; }
+#listen[aria-pressed=true] { background:#126456; color:white; border-color:#126456; }
+#audio-info:not(:empty) { display:block; padding:0 16px 10px; color:#904121; }
+#timeline-source { display:block; overflow-wrap:anywhere; color:#126456; margin:12px 0; }
 #dimensions { margin-left: auto; }
 #intrusion { position: absolute; left: 10px; top: 10px; background: #ba1829; color: white; padding: 7px 10px; border-radius: 8px; font-weight: 700; pointer-events: none; }
 #editor.warn:not(.drawing) #zone { stroke: #ff3345; fill: #ff334510; }
@@ -142,14 +147,10 @@ small, p, footer { color: var(--muted); }
 .timeline li::before { content: ""; position: absolute; left: 0; top: 20px; background: #178db5; width: 7px; height: 7px; border-radius: 50%; }
 .timeline li.danger::before, .dot.alarm { background: #d83d35; }
 .timeline small { display: block; margin-top: 4px; font-size: .79rem; }
-.filters { display: flex; gap: 10px; align-items: center; }
-.filters select { font-size: .82rem; padding: 8px; }
-.filters label { flex-shrink: 0; margin: 0; font-size: .8rem; }
 #alert-banner, #history-warning { padding: 14px; margin: 0 0 16px; color: #8e261d; background: #ffe3df; border-radius: 10px; font-weight: 700; }
 .controls { flex-wrap: wrap; }
 #guidance { flex: 1 1 140px; color: var(--muted); font-size: .86rem; }
 #guidance:empty { display: none; }
-#fall-trace { display:block; padding:0 18px 14px; color:#1855a9; font-size:.86rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: 12px; }
 label { display: grid; gap: 6px; color: #51566d; font-size: .9rem; font-weight: 600; margin-bottom: 14px; }
 input, select {

@@ -25,7 +25,6 @@ class AccessTest(unittest.TestCase):
             (accounts,"path",access.Accounts(Path(self.tmp.name)).path),
             (accounts,"sessions",{}),(accounts,"attempts",access.deque()),
             (server,"cameras",server.defaults()),(server,"workers",{}),(server,"events",[]),
-            (server,"stopped_traces",{}),
             (server,"config_file",Path(self.tmp.name)/"cameras.json")]:
             ctx = patch.object(obj,name,value)
             ctx.start()
@@ -46,6 +45,7 @@ class AccessTest(unittest.TestCase):
         return {**self.origin,"X-CSRF-Token":server.accounts.lookup(cookie.value)[3]}
 
     def test_no_public_data(self):
+        self.assertEqual(self.client.get("/audio/1").status_code,401)
         for path in ("/api/status","/api/vehicles","/api/users","/stream/1","/api/usb-cameras"):
             self.assertEqual(self.client.get(path).status_code,401)
         self.assertEqual(self.client.get("/").status_code,302)
@@ -86,7 +86,6 @@ class AccessTest(unittest.TestCase):
         self.assertEqual(client.get("/api/telegram").status_code,403)
         self.assertEqual(client.get("/api/updates").status_code,403)
         self.assertEqual(client.post("/api/updates",json={},headers=self.headers(client)).status_code,403)
-        self.assertEqual(client.get("/api/cameras/3/fall-trace").status_code,403)
         for path in ("/api/cameras","/api/users","/api/discover","/api/cameras/1/stop","/api/cameras/1/zone",
                      "/api/groups","/api/telegram","/api/cameras/1/delete"):
             self.assertEqual(client.post(path,headers=self.headers(client),json={}).status_code,403)
@@ -202,30 +201,43 @@ class AccessTest(unittest.TestCase):
         updated=alerts.setup(dict(action="save",id=route["id"],name="Casa",chat="-123",ids=[3],enabled=True),[3])
         self.assertEqual(updated["routes"][0]["ids"],[3])
 
-    def test_private_trace(self):
-        from detector import FallDetector, PresenceGuard
+    def test_selected_camera_history(self):
         self.sign_in()
-        camera=server.cameras[2]
-        worker=server.CameraWorker(camera)
-        server.workers[3]=worker
-        now=server.time.monotonic()
-        pose=((.3,.25),(.3,.52))
-        detector=FallDetector()
-        worker.status=detector.update(pose,now,1)
-        for t in [now-92,now]:
-            worker.trace_frame(t,detector,PresenceGuard(),pose,True,None)
-        resp=self.client.get("/api/cameras/3/fall-trace")
-        self.assertEqual(len(resp.json["samples"]),1)
-        self.assertNotIn(camera["name"],resp.get_data(as_text=True))
-        self.assertIn("attachment",resp.headers["Content-Disposition"])
-        self.assertEqual(resp.json["samples"][0]["hip"],list(pose[1]))
-        with patch.object(server,"record_event"), patch.object(server.CameraWorker,"start"):
-            server.stop_camera(3,persist=False)
-            self.assertEqual(self.client.get("/api/cameras/3/fall-trace").status_code,200)
-            server.start_camera(3,persist=False)
-            self.assertEqual(server.trace_info(3)["samples"],1)
-            self.assertEqual(len(self.client.get("/api/cameras/3/fall-trace").json["samples"]),1)
-            self.assertFalse(server.recent_trace(3,now+91))
+        camera=server.cameras[0]
+        camera.update(type="intelbras",channel=5)
+        server.events.extend([dict(id=1,channel=5,message="Aqui"),dict(id=1,channel=4,message="Outro canal"),
+                              dict(id=2,channel=5,message="Outra câmera")])
+        result=self.client.get("/api/status?camera=1").json
+        self.assertEqual([e["message"] for e in result["events"]],["Aqui"])
+        self.assertNotIn("trace",result["cameras"][0])
+        self.assertNotIn("fall_trace",server.app.view_functions)
+        registry=server.Registry(Path(self.tmp.name))
+        with patch.object(server,"registry",registry):
+            registry.add(camera,"Carro","Passagem")
+            for _ in range(33):
+                registry.add(dict(camera,id=2),"Carro","Passagem")
+            registry.add(dict(camera,channel=4),"Moto","Passagem")
+            result=self.client.get("/api/vehicles?camera=1").json
+            self.assertEqual(len(result["entries"]),1)
+            self.assertEqual(result["entries"][0]["channel"],5)
+            self.assertFalse(result["more"])
+            self.assertEqual(self.client.get("/api/vehicles").status_code,404)
+
+    def test_listen_only_on_live_network_camera(self):
+        self.sign_in()
+        worker=server.CameraWorker(server.cameras[0])
+        server.workers[1]=worker
+        worker.frame=b"test"
+        self.assertEqual(self.client.get("/audio/1").status_code,404)
+        worker.camera.update(type="rtsp")
+        with patch.object(server,"audio_packets",return_value=iter([b"sound"])) as packets:
+            response=self.client.get("/audio/1")
+            self.assertEqual(response.data,b"sound")
+            self.assertEqual(response.mimetype,"audio/mpeg")
+            active=packets.call_args.args[1]
+            self.assertTrue(active())
+            worker.stop_event.set()
+            self.assertFalse(active())
 
     def test_limit(self):
         for _ in range(6):

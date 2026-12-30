@@ -321,6 +321,7 @@ function selectCamera(id) {
   selected = id;
   fillForm();
   render();
+  refresh();
 }
 
 const collapsed = new Set();
@@ -384,6 +385,7 @@ function renderMenu() {
 function render() {
   const camera = cameras.find(item => item.id === selected);
   if (!camera) return;
+  updateTimeline(camera);
   renderHistory();
   renderMenu();
   byId('title').textContent = camera.name;
@@ -425,12 +427,6 @@ function render() {
   };
   byId('guidance').textContent = drawing ? '' : live ? guidance[status] || '' : '';
   byId('posture').textContent = live ? status : '—';
-  byId('fall-trace').hidden = !admin || camera.mode!=='fall' || !camera.trace;
-  if(camera.trace) {
-    const seconds=camera.trace.seconds.toLocaleString('pt-BR');
-    byId('fall-trace').textContent='Baixar diagnóstico de queda · '+camera.name+' · '+seconds+' s · sem imagens ou áudio';
-  }
-  byId('fall-trace').href = '/api/cameras/'+camera.id+'/fall-trace';
   byId('motion').textContent = live ? camera.motion + '%' : '—';
   let detection = 'Monitorando';
   if (!live || status.startsWith('Imagem muito')) detection = 'Análise pausada';
@@ -446,6 +442,8 @@ function render() {
   byId('start').disabled = camera.running && (camera.type !== 'browser' || browserSessions.has(selected));
   byId('stop').disabled = !camera.running;
   const streamKey = selected + '/' + camera.type + '/' + camera.channel;
+  byId('listen').hidden=!live || !['rtsp','intelbras'].includes(camera.type) || !!rotation;
+  if(audioKey && (audioKey!==streamKey || byId('listen').hidden)) stopAudio();
   if (live && feedId !== streamKey) {
     feedId = streamKey;
     byId('feed').src = '/stream/' + selected + '?t=' + Date.now();
@@ -460,10 +458,42 @@ function render() {
   paintZone();
 }
 
+let audioKey='';
+let audioGeneration=0;
+function stopAudio(message=''){
+  audioGeneration++;
+  audioKey='';
+  const sound=byId('audio');
+  sound.onerror=sound.onended=sound.onplaying=null;
+  sound.pause();
+  sound.removeAttribute('src');
+  sound.load();
+  byId('listen').textContent='Ouvir câmera';
+  byId('listen').setAttribute('aria-pressed','false');
+  byId('audio-info').textContent=message;
+}
+byId('listen').onclick=async()=>{
+  if(audioKey){stopAudio();return;}
+  const sound=byId('audio');
+  const generation=++audioGeneration;
+  audioKey=feedId;
+  const fail=()=>{
+    if(generation===audioGeneration)stopAudio('Som indisponível. Confira se o fluxo RTSP deste canal inclui áudio.');
+  };
+  byId('audio-info').textContent='';
+  byId('listen').textContent='Conectando…';
+  byId('listen').setAttribute('aria-pressed','true');
+  sound.onplaying=()=>{byId('listen').textContent='Silenciar';};
+  sound.onerror=sound.onended=fail;
+  sound.src='/audio/'+selected+'?t='+Date.now();
+  try{await sound.play();}catch{fail();}
+};
+window.addEventListener('pagehide',()=>stopAudio());
+
 function renderHistory() {
-  const entries = historyItems.filter(event =>
-    (byId('scope').value === 'all' || event.id === selected) &&
-    (!byId('falls').checked || event.alarm || event.message === 'Possível queda'));
+  const camera=currentCamera();
+  const entries = historyItems.filter(event => event.id === selected &&
+    (event.channel??null)===(camera.type==='intelbras'?camera.channel:null));
   const key = JSON.stringify(entries);
   if (key === lastTimeline) return;
   lastTimeline = key;
@@ -483,12 +513,11 @@ function renderHistory() {
   byId('no-events').hidden = entries.length > 0;
 }
 
-for (const filter of ['scope', 'falls']) byId(filter).addEventListener('change', renderHistory);
 
 async function refresh() {
   const current = ++refreshId;
   try {
-    const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    const response = await fetch('/api/status?camera='+selected, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
     if (response.status === 401) { location.replace('/login'); return; }
     if (!response.ok) throw new Error('Falha ao consultar o servidor');
     const data = await response.json();
@@ -498,6 +527,7 @@ async function refresh() {
     document.body.classList.toggle('no-cameras',!cameras.length);
     byId('empty-list').hidden=!!cameras.length;
     if (!cameras.length) {
+      if(audioKey)stopAudio();
       if(rotation) endRotation();
       renderMenu();
       video.removeAttribute('src');
@@ -519,6 +549,7 @@ async function refresh() {
     render();
   } catch (error) {
     if (current !== refreshId) return;
+    if(audioKey)stopAudio();
     byId('connection').textContent = 'Servidor indisponível';
     byId('connection').className = 'badge warning';
     byId('detection').textContent = 'Sem atualização';
@@ -785,20 +816,39 @@ let visitCursor = '';
 let previousPage = '';
 let nextCursor = '';
 let visitRequest = 0;
+let timelineSource='';
+function updateTimeline(camera){
+  const key=[camera.id,camera.type,camera.channel].join('/');
+  byId('timeline-source').textContent=camera.name+(camera.type==='intelbras'?' · Canal '+camera.channel:'');
+  if(key===timelineSource)return;
+  timelineSource=key;
+  visitRequest++;
+  previousPage=visitCursor=nextCursor=lastTimeline='';
+  byId('events').scrollTop=0;
+  byId('visits').replaceChildren();
+  byId('reader-state').textContent='';
+  byId('audio-info').textContent='';
+  byId('no-visits').hidden=true;
+  byId('newer').disabled=byId('older').disabled=true;
+  if(!byId('vehicle-panel').hidden)readVisits();
+}
 async function readVisits() {
   const requestId = ++visitRequest;
   try {
-    const response = await fetch('/api/vehicles' + visitCursor, {cache:'no-store', signal:AbortSignal.timeout(5000)});
+    const response = await fetch('/api/vehicles?camera='+selected+visitCursor, {cache:'no-store', signal:AbortSignal.timeout(5000)});
     if (!response.ok) throw Error();
     const page = await response.json();
     if (requestId !== visitRequest) return;
+    const camera=currentCamera();
+    if(!camera || page.entries.some(row=>row.camera!==camera.id ||
+      row.channel!==(camera.type==='intelbras'?camera.channel:null)))return;
     byId('reader-state').textContent = page.state;
     const key = JSON.stringify(page.entries) + visitCursor + page.more;
     if (previousPage === key) return;
     previousPage = key;
     byId('newer').disabled = !visitCursor;
     byId('older').disabled = !page.more;
-    nextCursor = page.more ? '?before=' + page.entries.at(-1).id : '';
+    nextCursor = page.more ? '&before=' + page.entries.at(-1).id : '';
     byId('no-visits').hidden = !!page.entries.length;
     const list = byId('visits');
     const scroll = list.scrollTop;
@@ -1190,6 +1240,7 @@ byId('rotation-form').onsubmit=event=>{
   localStorage.setItem(rotationKey,JSON.stringify({ids,seconds}));
   byId('rotation-dialog').close();
   rotation={ids,seconds,previous:selected,index:-1,paused:false};
+  stopAudio();
   document.body.classList.add('rotating');
   byId('rotation-bar').hidden=false;
   byId('hold-feed').textContent='Pausar';

@@ -100,8 +100,6 @@ class FallDetector:
         self.reported = None
         self.last_low = None
         self.low_duration = 0
-        self.reason = ""
-        self.drop = None
         self.seated_since = None
         self.support = deque()
         self.slide = None
@@ -140,8 +138,6 @@ class FallDetector:
 
     def update(self, torso, timestamp, aspect, landmarks=None, face=False, warning=None):
         self.event = None
-        self.drop = None
-        self.reason = "Sem tronco confirmado"
         if self.last_seen is not None and timestamp - self.last_seen > 1.1:
             self.support.clear()
             self.slide = None
@@ -190,7 +186,6 @@ class FallDetector:
                 self.upright.clear()
         else:
             self.seated_since = None
-        self.reason = posture
         while self.upright and timestamp-self.upright[0][0] > .9:
             self.upright.popleft()
         if vertical and posture != "Sentado":
@@ -199,8 +194,6 @@ class FallDetector:
             consistent = [t for t,y in self.upright if abs(center-y) < .35*length]
             if len(consistent)>=3 and timestamp-consistent[0] >= .45:
                 self.baselines.append((timestamp, center, length, hip[1]))
-        if self.baselines:
-            self.drop = round(max((center-y)/s for _,y,s,_ in self.baselines),3)
         if self.alerted:
             recovered = (vertical and posture != "Sentado" if self.return_height is None
                          else center < self.return_height)
@@ -221,7 +214,6 @@ class FallDetector:
             self.event = "Possível queda"
         elif horizontal or (not vertical and dx >= .90 * dy and dx > .025):
             # A diagonal torso requires a larger drop than a horizontal torso.
-            self.reason = "Sem referência em pé" if not self.baselines else "Descida insuficiente"
             if self.low_since is None:
                 for _, previous, scale, hip_y in self.baselines:
                     min_drop, min_hip = (.60,.17) if horizontal else (.90,.35)
@@ -234,12 +226,10 @@ class FallDetector:
             if self.low_since is not None:
                 if center < self.low_limit:
                     self.low_since = None
-                    self.reason = "Tronco voltou a subir"
                 else:
                     # A single frame after a gap cannot count as a sustained posture.
                     self.low_duration += min(.25, timestamp-self.last_low)
                     self.last_low = timestamp
-                    self.reason = "Confirmando posição baixa"
                 if self.low_since is not None and self.low_duration >= .70:
                     self.alerted = True
                     self.slide = None
@@ -249,10 +239,6 @@ class FallDetector:
                     self.event = "Possível queda"
         elif self.low_since is not None and center < self.low_limit:
             self.low_since = None
-        if self.alerted:
-            self.reason = "Possível queda"
-        elif self.slide:
-            self.reason = "Verificando descida a partir de apoio"
         return self.observe(self.smooth(posture, timestamp), timestamp)
 
     def observe(self, state, now):

@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
-python3.12 -m venv .venv
+"${GLB_PYTHON:-python3.12}" -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip check
 test_data=$(mktemp -d)

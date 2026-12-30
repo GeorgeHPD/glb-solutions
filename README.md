@@ -2,11 +2,11 @@
 
 Painel web para câmeras USB, IP RTSP e canais de DVR. Cada item da barra lateral tem nome, fonte, regras e áreas. O projeto começa com quatro posições e permite adicionar outras. O limite prático depende de CPU, memória, rede e conexões aceitas pelo gravador.
 
-## Instalar no Ubuntu 24.04 LTS · x86_64
+## Instalar no Ubuntu 24.04 ou 26.04 LTS · x86_64
 
 ### 1. Cole este bloco no terminal do Ubuntu
 
-Use uma conta comum com sudo, internet e systemd. Não precisa de conta GitHub. Para uma instalação nova use uma pasta vazia.
+Use uma conta comum com sudo, internet e systemd. Não precisa de conta GitHub. Para uma instalação nova use uma pasta vazia. O instalador usa Python 3.12. No Ubuntu 26.04 ele obtém uma cópia isolada por meio do uv na pasta do projeto, sem substituir o Python do sistema.
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git ca-certificates &&
@@ -55,7 +55,7 @@ A publicação de atualizações fica com os mantenedores do repositório oficia
 
 ## Execução manual para desenvolvimento
 
-Use Python 3.12. No Ubuntu 24.04, instale `python3`, `python3-venv` e as bibliotecas de vídeo do sistema. Na pasta do projeto:
+Use Python 3.12 e as bibliotecas de vídeo do sistema. Para o Ubuntu 26.04 prefira o instalador acima. Na pasta do projeto:
 
 ```bash
 python3.12 -m venv .venv
@@ -104,7 +104,7 @@ As duas primeiras posições começam em **Áreas**. As duas seguintes começam 
 3. Contorne o veículo incluindo seu centro. A indicação muda para **Veículo monitorado** após 2 segundos de detecção estável. A ausência por mais de 1,25 segundo suspende os alertas daquela vaga.
 4. Se mudar o enquadramento físico da câmera, revise as áreas.
 5. O registro de passagens com tentativa de leitura de placas fica desativado por padrão. Para habilitar, marque a opção na configuração da câmera e salve. O centro da base do veículo em movimento precisa passar pela área pessoa.
-6. Abra **Veículos e placas** para ver passagens e possíveis interações de todas as câmeras. Use **Anteriores** para consultar outros registros e **Recentes** para retornar à atualização automática. O leitor procura placas brasileiras antigas e Mercosul. Só mostra a placa após duas leituras coincidentes na mesma ocorrência. Distância, reflexos, baixa resolução e velocidade podem causar erros ou impedir a leitura. Confira antes de usar o resultado.
+6. Abra **Veículos e placas** para ver passagens e possíveis interações da câmera selecionada. Use **Anteriores** para consultar outros registros e **Recentes** para retornar à atualização automática. O leitor procura placas brasileiras antigas e Mercosul. Só mostra a placa após duas leituras coincidentes na mesma ocorrência. Distância, reflexos, baixa resolução e velocidade podem causar erros ou impedir a leitura. Confira antes de usar o resultado.
 
 Os modelos de [localização](https://github.com/ankandrew/open-image-models) e [leitura](https://github.com/ankandrew/fast-plate-ocr) são baixados por `python plates.py` (incluído em `instalar.sh`) e executados no servidor. O painel mantém metadados e placas em `data/vehicles.sqlite` por 30 dias, com limpeza na inicialização e periódica ao registrar passagens. Restrinja o acesso ao painel e à pasta de dados. Os recortes ficam em memória. Os registros de passagem e as placas ficam fora das mensagens do Telegram.
 
@@ -122,11 +122,17 @@ O servidor precisa alcançar o DVR pela rede. Se você usa somente o acesso Inte
 
 No aplicativo Tapo, crie uma conta de câmera nas configurações avançadas. No painel, selecione Câmera IP / RTSP, informe o IP, a conta da câmera e a senha. A busca ONVIF procura dispositivos na rede local do servidor. Se a descoberta não retornar resultados, informe o IP manualmente. O fluxo padrão usa a porta 554 e o caminho stream1. Use stream2 para qualidade reduzida.
 
-O servidor e as câmeras precisam ter conectividade na rede local. A configuração usa RTSP para vídeo e descoberta ONVIF para localizar endereços. Recursos de áudio e alarme da câmera ainda não são acionados pelo painel. [Guia da TP-Link](https://www.tp-link.com/br/support/faq/2680/)
+O servidor e as câmeras precisam ter conectividade na rede local. A configuração usa RTSP para vídeo e descoberta ONVIF para localizar endereços. [Guia da TP-Link](https://www.tp-link.com/br/support/faq/2680/)
+
+## Escutar a câmera
+
+Na câmera IP ou no canal de DVR ao vivo, clique em **Ouvir câmera**. O som começa desligado e para ao clicar em **Silenciar**, mudar de câmera ou entrar no monitoramento sequencial. Administradores e visualizadores autenticados podem ouvir. O painel não grava áudio nem abre o microfone do computador. A função é de escuta, sem envio de voz ao alto-falante da câmera.
+
+É preciso que o canal RTSP escolhido ofereça áudio e permita uma conexão adicional. Se o DVR enviar apenas vídeo, confira o microfone, as permissões e a opção de áudio do fluxo principal ou extra no gravador. Pode haver atraso em relação ao vídeo. O recurso não se aplica à simulação nem às webcams USB.
 
 ## Histórico e dados locais
 
-O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. Use os filtros para ver todas as câmeras, a atual ou somente quedas. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
+O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos e placas acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
 
 As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
 
@@ -156,9 +162,3 @@ Em **Postura e queda**, um segundo modelo precisa detectar uma pessoa na posiç�
 O painel estima as posturas em pé, andando, sentado e deitado a partir dos pontos do corpo e do movimento dos pés. A regra experimental de queda procura uma descida rápida a partir da postura vertical e pelo menos 0,7 segundo de evidências de tronco baixo, horizontal ou diagonal. O caso diagonal exige maior deslocamento. A postura em pé precisa estar estável antes da descida. Outra regra experimental acompanha uma pessoa já sentada ou deitada. Se os ombros e o quadril descem juntos em pouco tempo e permanecem baixos por pelo menos 0,65 segundo, o sistema pode avisar mesmo com o tronco vertical. Essa regra considera o quadril no quinto inferior do quadro ao iniciar a confirmação. Depende do enquadramento, pode perder quedas mais distantes e pode confundir uma descida voluntária ao chão com queda. O retorno à altura anterior durante um segundo permite um novo alerta. Isso não comprova que a pessoa esteja bem. Uma pessoa já deitada pode ser classificada como deitada sem gerar um alerta de queda. Imagens muito escuras ou claras suspendem a análise.
 
 O modelo analisa uma pessoa por quadro. Pessoas parcialmente ocultas, quedas fora do campo de visão e ângulos desfavoráveis podem impedir a detecção. Deitar ou sentar rapidamente pode gerar falsos alertas. A simulação valida o fluxo de eventos, sem medir a precisão do modelo. Faça testes supervisionados com a câmera posicionada e ajuste o enquadramento. Este protótipo não substitui um sistema de emergência.
-
-### Diagnóstico de postura
-
-No modo **Postura e queda**, o administrador pode clicar em **Baixar diagnóstico de queda** abaixo do vídeo. O link mostra a duração disponível. Baixe em até 90 segundos após a ocorrência. Parar e iniciar a mesma câmera preserva as amostras recentes. Trocar a fonte, mudar de modo ou reiniciar o servidor limpa o diagnóstico. O arquivo JSON contém tempos relativos, posições normalizadas de ombro e quadril, confirmação de presença, deslocamento e estágio da decisão. Não inclui imagens, áudio, IP ou nome da câmera. A janela de download utiliza somente dados recentes em memória. Guarde o arquivo com cuidado, pois descreve movimentos de pessoas.
-
-Para investigar uma falha anterior, use um trecho já existente do DVR com alguns segundos antes e depois da ocorrência. Não provoque quedas para testar. A fonte de simulação permite verificar o funcionamento dos alertas locais sem enviar mensagens.

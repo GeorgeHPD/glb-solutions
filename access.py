@@ -153,7 +153,7 @@ def install(app, folder):
                 return jsonify(error="JSON necessário"),415
             if not secrets.compare_digest(request.headers.get("X-CSRF-Token","").encode(),g.account[3].encode()):
                 abort(403)
-        if not g.account[1] and request.endpoint not in ("home","status","vehicles","stream","logout"):
+        if not g.account[1] and request.endpoint not in ("home","status","vehicles","stream","listen","logout"):
             return jsonify(error="Apenas administradores."),403
 
     @app.route("/login", methods=["GET","POST"])

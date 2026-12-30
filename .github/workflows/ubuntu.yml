@@ -8,18 +8,26 @@ permissions:
 jobs:
   instalar:
     if: github.repository == 'GeorgeHPD/glb-solutions'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Simular versão antiga no servidor temporário
-        if: github.event_name == 'workflow_dispatch'
-        run: echo '0.0.0' > VERSION
+      - name: Baixar a versão original no servidor temporário
+        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-24.04'
+        run: git clone --depth 1 --branch v1.0.0 https://github.com/GeorgeHPD/glb-solutions.git previous
+      - name: Simular versão anterior com o instalador do Ubuntu 26.04
+        if: github.event_name == 'workflow_dispatch' && matrix.os == 'ubuntu-26.04'
+        run: echo '1.0.0' > VERSION
       - name: Validar instalação e serviço
         run: |
           set -eu
+          if test -d previous; then cd previous; fi
           bash -n instalar.sh
           bash -n prepare.sh
           bash instalar.sh
@@ -31,7 +39,9 @@ jobs:
           fi
       - name: Atualizar pelo painel e verificar a conta
         if: github.event_name == 'workflow_dispatch'
-        run: python3 .github/check_upgrade.py
+        run: |
+          if test -d previous; then cd previous; fi
+          python3 "$GITHUB_WORKSPACE/.github/check_upgrade.py"
       - name: Diagnóstico do serviço
         if: failure()
         run: sudo journalctl -u monitoramento-inteligente -n 45 --no-pager

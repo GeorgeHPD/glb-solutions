@@ -4,8 +4,8 @@ umask 077
 cd "$(dirname "$0")"
 project=$(pwd -P)
 source /etc/os-release
-if [[ "$ID" != ubuntu || "$VERSION_ID" != 24.04 || "$(uname -m)" != x86_64 ]]; then
-  echo "Este instalador requer Ubuntu 24.04 x86_64."
+if [[ "$ID" != ubuntu || ( "$VERSION_ID" != 24.04 && "$VERSION_ID" != 26.04 ) || "$(uname -m)" != x86_64 ]]; then
+  echo "Este instalador requer Ubuntu 24.04 ou 26.04 x86_64."
   exit 1
 fi
 if [[ $EUID == 0 || ! "$project" =~ ^/[a-zA-Z0-9._/-]+$ ]]; then
@@ -20,10 +20,19 @@ if [[ -n "$previous" && "$previous" != "$project" ]]; then
 fi
 echo "1/4 • Instalando bibliotecas"
 sudo apt-get update
-sudo apt-get install -y python3.12-venv libgl1 libglib2.0-0t64 libportaudio2 curl git iproute2 openssl ca-certificates
+sudo apt-get install -y python3-venv libgl1 libglib2.0-0t64 libportaudio2 curl git iproute2 openssl ca-certificates
 echo "2/4 • Preparando Python e modelos"
 mkdir -p data .deploy
 chmod 700 data .deploy
+export GLB_PYTHON=/usr/bin/python3.12
+if [[ "$VERSION_ID" == 26.04 ]]; then
+  /usr/bin/python3 -m venv .deploy/bootstrap
+  .deploy/bootstrap/bin/python -m pip install --only-binary=:all: uv==0.14.0
+  export UV_PYTHON_INSTALL_DIR="$project/.deploy/python"
+  .deploy/bootstrap/bin/uv python install --no-bin 3.12
+  GLB_PYTHON=$(.deploy/bootstrap/bin/uv python find --managed-python 3.12)
+fi
+"$GLB_PYTHON" -c 'import sys; assert sys.version_info[:2] == (3,12)'
 bash prepare.sh
 .venv/bin/python -c 'from app import create_pose, create_auxiliary; create_pose().close(); create_auxiliary("objects").close(); create_auxiliary("face").close()'
 .venv/bin/python plates.py || echo "Modelos de placas indisponíveis. Confira a rede antes de ativar a leitura."
@@ -60,8 +69,9 @@ SupplementaryGroups=video
 WorkingDirectory=$project
 Environment=MONITOR_LAN=$lan
 Environment=MONITOR_DATA=$project/data
+Environment=GLB_PYTHON=$GLB_PYTHON
 EnvironmentFile=-/etc/monitoramento-inteligente.env
-ExecStart=/usr/bin/python3.12 $project/serve.py
+ExecStart=$GLB_PYTHON $project/serve.py
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30

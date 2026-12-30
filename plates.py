@@ -80,6 +80,7 @@ class Registry:
             db.execute("""CREATE TABLE IF NOT EXISTS visits (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, stamp REAL, camera INTEGER,
                 name TEXT, channel INTEGER, kind TEXT, activity TEXT, plate TEXT)""")
+            db.execute("CREATE INDEX IF NOT EXISTS visits_camera ON visits(camera,channel,id)")
         self.cleanup()
 
     def cleanup(self):
@@ -95,12 +96,12 @@ class Registry:
             return db.execute("INSERT INTO visits VALUES(NULL,?,?,?,?,?,?,NULL)",
                               (time.time(), camera["id"], camera["name"], channel, kind, activity)).lastrowid
 
-    def page(self, before):
+    def page(self, before, camera_id, channel):
         with closing(sqlite3.connect(self.db, isolation_level=None)) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(
-                "SELECT * FROM visits WHERE id < ? AND stamp >= ? ORDER BY id DESC LIMIT 31",
-                (before, time.time()-30*86400))]
+                "SELECT * FROM visits WHERE camera=? AND channel IS ? AND id < ? AND stamp >= ? ORDER BY id DESC LIMIT 31",
+                (camera_id, channel, before, time.time()-30*86400))]
 
     def submit(self, visit, crop):
         with self.lock:

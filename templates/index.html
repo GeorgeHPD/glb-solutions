@@ -40,7 +40,10 @@
         <div class="framing"><label for="ratio">Enquadramento</label>
           <select id="ratio"><option value="auto">Original</option><option value="wide">16:9</option><option value="classic">4:3</option></select>
           <span id="dimensions"></span>
+          <button type="button" id="listen" class="secondary" hidden aria-pressed="false">Ouvir câmera</button>
+          <audio id="audio" preload="none"></audio>
         </div>
+        <small id="audio-info" role="status"></small>
         <div class="screen"><img id="feed" alt="Fluxo da câmera" hidden><div id="editor" hidden>
           <svg width="100%" height="100%" aria-label="Contorno da área monitorada">
             <path id="shade" fill-rule="evenodd" fill="#04112060"/>
@@ -64,7 +67,6 @@
         </div>
         <div id="zone-message" role="status"></div>
         <div class="controls"><span id="guidance"></span><button id="draw" class="secondary" hidden>Desenhar área</button><button id="adjust" class="secondary" hidden>Ajustar pontos</button><button id="remove-vehicle" class="secondary" hidden>Remover área</button><button id="start">Iniciar câmera</button><button class="secondary" id="stop">Parar</button></div>
-        <a class="admin-only" id="fall-trace" hidden download="diagnostico-queda.json">Baixar diagnóstico de queda · últimos 90 s · sem imagens ou áudio</a>
       </section>
       <div class="metrics">
         <section><small>Estado atual</small><strong id="posture">Desligada</strong></section>
@@ -74,22 +76,19 @@
       </div>
       <section class="panel timeline">
         <div class="side-tabs"><button id="events-tab" aria-pressed="true">Eventos</button><button id="vehicles-tab" aria-pressed="false">Veículos e placas</button></div>
+        <strong id="timeline-source"></strong>
         <div id="vehicle-panel" hidden>
           <div class="legend"><span>Carro</span><span>Moto</span></div>
           <small id="reader-state"></small>
-          <small>Todas as câmeras · últimos 30 dias</small>
+          <small>Últimos 30 dias</small>
           <p id="no-visits">Nenhuma passagem ou interação registrada.</p>
           <ol id="visits"></ol>
           <div class="pages"><button class="secondary" id="newer">Recentes</button><button class="secondary" id="older">Anteriores</button></div>
         </div>
         <div id="event-panel">
         <h2>Eventos recentes</h2>
-        <div class="filters">
-          <select id="scope" aria-label="Filtrar câmeras"><option value="all">Todas as câmeras</option><option value="selected">Câmera atual</option></select>
-          <label class="check"><input type="checkbox" id="falls"> Só alertas</label>
-        </div>
         <p id="history-warning" role="status" hidden>Histórico temporário. Falha ao salvar no disco.</p>
-        <p id="no-events">Nenhum evento neste filtro.</p><ol id="events"></ol>
+        <p id="no-events">Nenhum evento nesta câmera.</p><ol id="events"></ol>
         </div>
       </section>
       </div>

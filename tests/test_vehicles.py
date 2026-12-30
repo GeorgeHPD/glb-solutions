@@ -38,7 +38,7 @@ class VehicleTests(unittest.TestCase):
             x = .2+i*.035
             moving = self.run_frame(1+i/10, [("Moto",(x,.3,x+.2,.8))])
         self.assertTrue(moving)
-        rows = self.registry.page(100)
+        rows = self.registry.page(100,1,5)
         self.assertEqual(len(rows),1)
         self.assertEqual((rows[0]["kind"],rows[0]["channel"]),("Moto",5))
 
