@@ -285,6 +285,13 @@ dialog::backdrop { background: #061e37ad; }
 #rotation-options .check { padding:8px 12px; cursor:pointer; }
 #rotation-options .check-group { padding-left:6px; background:#edf5fa; border-radius:8px; font-weight:700; }
 #rotation-bar { position:fixed; inset:auto 0 0; height:62px; display:flex; justify-content:center; align-items:center; gap:10px; background:#0b2038; color:white; z-index:4; }
+#rotation-bar .rotation-areas { display:block; color:white; white-space:nowrap; cursor:pointer; margin:0; }
+#show-areas { width:16px; height:16px; margin:0 3px 0 0; vertical-align:middle; accent-color:#37d3c2; }
+@media(max-width:580px) {
+  #rotation-bar { flex-wrap:wrap; align-content:center; }
+  #rotation-count { flex-basis:100%; text-align:center; }
+  #rotation-bar button { font-size:.76rem; }
+}
 #rotation-bar button { padding:7px 13px; background:#193953; border-color:#467594; }
 #rotation-count { color:#87ebd6; font-variant-numeric:tabular-nums; }
 .no-cameras main > :not(#empty-list),.no-cameras #organize,.no-cameras #sequence { display:none!important; }

@@ -74,6 +74,7 @@ function paintZone() {
   video.parentElement.style.setProperty('--ratio', ({wide: 16/9, classic: 4/3})[ratio.value] || natural || 16/9);
   byId('dimensions').textContent = !video.hidden && natural ? video.naturalWidth + ' × ' + video.naturalHeight : '';
   const enabled = byId('mode').value !== 'fall';
+  byId('area-total').textContent = enabled ? areas.length : 0;
   byId('zone-fields').hidden = !enabled;
   byId('schedule').hidden = !enabled;
   byId('pause-fields').disabled = !enabled || !byId('pause-enabled').checked;
@@ -104,7 +105,8 @@ function paintZone() {
   }
   byId('guard-state').textContent = adding ? 'Novo contorno' : camera?.live ?
     states[item.name]?.status || 'Aguardando análise' : 'Sem vídeo';
-  editor.hidden = !enabled || video.hidden || !video.naturalWidth || video.classList.contains('loading');
+  editor.hidden = (!byId('rotation-bar').hidden && !byId('show-areas').checked) ||
+    !enabled || video.hidden || !video.naturalWidth || video.classList.contains('loading');
   if (editor.hidden) return;
   const points = drawing ? draft : polygon(item.zone);
   const w = editor.clientWidth, h = editor.clientHeight;
@@ -1278,12 +1280,14 @@ byId('rotation-form').onsubmit=event=>{
   stopAudio();
   document.body.classList.add('rotating');
   byId('rotation-bar').hidden=false;
+  paintZone();
   byId('hold-feed').textContent='Pausar';
   document.documentElement.requestFullscreen?.().catch(()=>{});
   advance();
   tick();
   rotation.timer=setInterval(tick,250);
 };
+byId('show-areas').onchange=paintZone;
 byId('prev-feed').onclick=()=>{advance(-1);tick();};
 byId('next-feed').onclick=()=>{advance();tick();};
 byId('hold-feed').onclick=()=>{
@@ -1302,6 +1306,7 @@ function endRotation(){
   rotation=null;
   document.body.classList.remove('rotating');
   byId('rotation-bar').hidden=true;
+  paintZone();
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   if(cameras.length) selectCamera(cameras.some(c=>c.id===previous)?previous:cameras[0].id);
 }
