@@ -10,6 +10,7 @@ import time
 import urllib.request
 from contextlib import ExitStack
 import monitor
+import fall_ai
 import areas
 from visits import Registry
 from pathlib import Path
@@ -231,6 +232,7 @@ class CameraWorker:
         self.alert_text = self.pause_name = ""
         self.last_frame = 0
         self.offline = False
+        self.review_status = ""
         self.frames = queue.Queue(maxsize=1)
         self.token = secrets.token_urlsafe(32) if camera["type"] == "browser" else None
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -265,6 +267,7 @@ class CameraWorker:
             capture = None
             detector = monitor.AreaMonitor(self.camera, registry) if area else FallDetector()
             presence = PresenceGuard()
+            review = fall_ai.Review() if not area and self.camera.get("fall_ai",True) and self.camera["type"]!="simulation" else None
             corrupt_since = None
             try:
                 camera = self.camera
@@ -320,6 +323,8 @@ class CameraWorker:
                                     else:
                                         detector.update(None, time.monotonic(), 1)
                                     with lock:
+                                        if review:
+                                            review = fall_ai.Review()
                                         self.status = "Aguardando vídeo do navegador"
                                         self.frame = None
                                         self.pending = False
@@ -412,6 +417,15 @@ class CameraWorker:
                                 detector.check_boxes(presence, now, torso)
                                 if detector.alerted:
                                     state = "Possível queda"
+                        ai_alarm = False
+                        if review:
+                            if image_warning:
+                                review = fall_ai.Review()
+                            else:
+                                evidence = review.observe(now,image,motion,presence,detector,torso)
+                                if evidence and not self.stop_event.is_set():
+                                    record_event(camera,fall_ai.LABEL,True,evidence)
+                                ai_alarm = now < review.alert_until
                         if landmarks:
                             connections = ((11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
                                            (11, 23), (12, 24), (23, 24), (23, 25), (25, 27),
@@ -442,9 +456,10 @@ class CameraWorker:
                                 self.status = state
                                 self.motion = motion
                                 self.area_states = detector.area_states if area else {}
-                                self.alert_text = detector.alert_text if area else ""
+                                self.review_status = review.display(now) if review and not image_warning else ""
+                                self.alert_text = detector.alert_text if area else (fall_ai.LABEL if ai_alarm else "")
                                 self.pause_name = detector.pause_name if area else ""
-                                self.alerted = detector.alerted
+                                self.alerted = detector.alerted or ai_alarm
                                 self.pending = (detector.low_since is not None or (not area and detector.slide is not None)) and not detector.alerted
                                 self.last_frame = now
                             delay = 1
@@ -552,6 +567,7 @@ def status():
                                          and time.monotonic() - workers[c["id"]].last_frame < 3,
                                  "pending": c["id"] in workers and workers[c["id"]].pending,
                                  "area_states": workers[c["id"]].area_states if c["id"] in workers else {},
+                                 "review_status": workers[c["id"]].review_status if c["id"] in workers else "",
                                  "alert_text": workers[c["id"]].alert_text if c["id"] in workers else "",
                                  "pause_name": workers[c["id"]].pause_name if c["id"] in workers else "",
                                  "alerted": workers[c["id"]].alerted if c["id"] in workers else False,

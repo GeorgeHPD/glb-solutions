@@ -44,6 +44,14 @@ class Delivery(unittest.TestCase):
             self.alerts.run()
             self.assertNotIn("photo",api.call_args.kwargs)
 
+    def test_fall_only_includes_ai(self):
+        with patch("telegram.api") as api,patch("telegram.threading.Thread"):
+            self.alerts.dispatch(dict(self.event,message="Possível queda · IA local"),b"evidence")
+            self.alerts.dispatch(dict(self.event,message="Pessoa na área"),b"unrelated")
+            self.alerts.run()
+            api.assert_called_once()
+            self.assertEqual(api.call_args.kwargs["photo"],b"evidence")
+
     def test_retry_and_revoke(self):
         with patch("telegram.api",side_effect=ValueError) as api,patch("telegram.threading.Thread"):
             self.alerts.dispatch(self.event,b"image")

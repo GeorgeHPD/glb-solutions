@@ -1,6 +1,30 @@
+<div align="center">
+
 # GLB Solutions
 
-Painel web para câmeras USB, IP RTSP e canais de DVR. Cada item da barra lateral tem nome, fonte, regras e áreas. O projeto começa com quatro posições e permite adicionar outras. O limite prático depende de CPU, memória, rede e conexões aceitas pelo gravador.
+**Monitoramento de câmeras com análise local e alertas no Telegram**
+
+[Instalar no Ubuntu](#instalar) · [Configurar câmeras](#cameras) · [Usar o Ollama](#ollama) · [Configurar Telegram](#telegram) · [Atualizações](#atualizações) · [Licença](LICENSE.md)
+
+![Painel do GLB Solutions com câmera da sala, detecção de postura, grupos e histórico de eventos](docs/painel.png)
+
+*Prévia do painel com cena ilustrativa e eventos fictícios.*
+
+</div>
+
+Acompanhe câmeras USB, IP e canais de DVR pelo navegador. Organize as câmeras por local, desenhe áreas sobre o vídeo e escolha quem recebe os alertas de cada câmera.
+
+| Onde usar | O que configurar |
+| --- | --- |
+| Sala e quarto | **Postura e queda** com revisão opcional pelo Ollama |
+| Portão e calçada | **Área pessoa** com horário, permanência e pausa semanal |
+| Garagem | **Área veículo** por vaga e identificação visual opcional |
+| Monitor dedicado | **Monitoramento sequencial** com grupos, intervalo e contornos opcionais |
+
+> [!IMPORTANT]
+> Os alertas são experimentais. Uma queda pode passar despercebida e uma ação cotidiana pode gerar um aviso. Confira a situação diretamente. Mantenha supervisão humana e outros meios de pedir ajuda.
+
+<a id="instalar"></a>
 
 ## Instalar no Ubuntu 24.04 ou 26.04 LTS · x86_64
 
@@ -30,45 +54,7 @@ O instalador não abre o firewall nem altera o roteador. Se houver firewall, per
 
 A câmera 1 começa em simulação. Confira os eventos, configure as fontes e inicie cada câmera real. Use a simulação para testar quedas. Para operação contínua, prefira câmeras IP ou USB conectadas ao servidor.
 
-## Atualizações
-
-Ao abrir o painel como administrador, retornar à aba, recuperar a conexão e a cada dois minutos com a página visível, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de 100 segundos. O aviso no canto superior direito permanece mesmo após fechar o pop-up. Clique nele para reabrir a atualização. Durante a sequência, o desenho de áreas ou outro diálogo, o pop-up aguarda o fim da atividade. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
-
-Se houver uma versão nova, clique em **Atualizar agora**. O processo baixa a tag oficial em uma pasta separada, valida a versão, instala dependências e executa testes enquanto o painel atual segue ativo. Na troca, o vídeo é interrompido e as sessões terminam. Se o novo serviço não responder à verificação inicial, o supervisor tenta reativar a versão anterior. Entre novamente para conferir a versão. O modo de desenvolvimento permite consultar versões, sem instalar pelo navegador.
-
-- Antes de atualizar, guarde uma cópia segura de `data/` e da chave indicada adiante. Reverter o código não reverte alterações de dados.
-- A pasta `.deploy/active` aponta para a versão em execução após a primeira atualização. As versões ficam em `.deploy/` e ocupam espaço em disco. O diretório original contém o supervisor e o instalador. Mudanças nesses componentes ou em pacotes do sistema podem exigir instruções adicionais nas notas da versão.
-- Para atualizar uma instalação antiga, mantenha a pasta, a conta do serviço e a chave. Não clone por cima de uma instalação existente.
-
-### Diagnóstico do servidor
-
-```bash
-sudo systemctl status monitoramento-inteligente --no-pager
-sudo journalctl -u monitoramento-inteligente -n 40 --no-pager
-```
-
-Para interromper ou retomar, use `sudo systemctl stop monitoramento-inteligente` ou `sudo systemctl start monitoramento-inteligente`.
-
-## Publicação oficial e uso do código
-
-A publicação de atualizações fica com os mantenedores do repositório oficial. Uma alteração em outra cópia não muda as instalações. O canal estável usa publicações GitHub Releases com tag `vMAJOR.MINOR.PATCH` e o mesmo número, sem o prefixo v, no arquivo `VERSION`. Consulte os [termos de uso](LICENSE.md).
-
-## Execução manual para desenvolvimento
-
-Use Python 3.12 e as bibliotecas de vídeo do sistema. Para o Ubuntu 26.04 prefira o instalador acima. Na pasta do projeto:
-
-```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python app.py
-```
-
-No Windows, use `py -3.12 -m venv .venv`, ative com `.venv\Scripts\Activate.ps1` e execute os dois últimos comandos. Abra http://127.0.0.1:8766.
-
-## Acesso externo
-
-Para acesso fora da rede, prefira VPN ou túnel SSH. Não encaminhe a porta 8766 nem portas do gravador para a internet. Consulte [Acesso remoto](HTTPS.md).
+<a id="cameras"></a>
 
 ## Testar o painel
 
@@ -84,7 +70,7 @@ Em **Grupos**, escolha um grupo ou **Novo grupo**, informe o nome, marque as câ
 
 Na configuração da câmera, abra **Agenda da câmera**. A opção **Pausar alertas de rua semanalmente** é individual por câmera e canal. A sugestão Feira, sexta-feira das 04h às 17h, vem desativada. Ao ativar e salvar, o horário local do servidor controla a pausa. Verifique o fuso com `timedatectl`. Um horário final anterior ao inicial abrange a madrugada seguinte. Durante a pausa, a câmera mantém o vídeo, sem alertas de pessoas, veículos ou registro de passagens. Piscinas e câmeras no modo Postura e queda continuam com a análise ativa.
 
-Para usar em um monitor, abra **Monitoramento sequencial**, marque grupos ou câmeras e escolha de 3 a 3600 segundos por imagem. O padrão é 30. As câmeras selecionadas e o intervalo ficam salvos por usuário no navegador. Confira a seleção após alterar grupos. Câmeras sem vídeo são puladas. A rotação só muda a imagem em exibição e preserva as análises em segundo plano. Use as setas, **Pausar**, **Retomar** e **Sair da sequência**. Se o navegador recusar a tela cheia, o painel ocupa a aba. A sessão de login continua com limite de 12 horas.
+Para usar em um monitor, abra **Monitoramento sequencial**, marque grupos ou câmeras e escolha de 3 a 3600 segundos por imagem. O padrão é 30. As câmeras selecionadas e o intervalo ficam salvos por usuário no navegador. Confira a seleção após alterar grupos. Câmeras sem vídeo são puladas. Use **Áreas** para mostrar ou ocultar os contornos. A rotação só muda a imagem em exibição e preserva as análises em segundo plano. Use as setas, **Pausar**, **Retomar** e **Sair da sequência**. Se o navegador recusar a tela cheia, o painel ocupa a aba. A sessão de login continua com limite de 12 horas.
 
 ## Áreas e alertas
 
@@ -96,6 +82,37 @@ As duas primeiras posições começam em **Áreas**. As duas seguintes começam 
 - **Piscina** é um recurso experimental. Contorne a superfície da água. O painel alerta para presença no contorno, deslocamento rápido para baixo que pode indicar queda ou perda da detecção após presença. O horário de rua e a permanência não se aplicam. Reflexos, saltos, oclusões e pessoas sobrepostas podem gerar falsos alarmes e omissões. **Não detecta afogamento e não substitui supervisão direta e contínua.** Consulte as [orientações de prevenção do CDC](https://www.cdc.gov/drowning/prevention/index.html). Não simule acidentes na água.
 - **Postura e queda** segue uma pessoa com base no tronco e nas pernas. Possíveis quedas geram alertas.
 
+<a id="ollama"></a>
+
+## IA local com Ollama
+
+O painel básico funciona sem o Ollama. Para habilitar a análise visual, instale o [Ollama para Linux](https://ollama.com/download/linux) na mesma máquina do serviço. Confira os modelos disponíveis com `ollama list`. Se faltar o modelo de visão, execute
+
+```bash
+ollama pull gemma3:4b
+```
+
+### Revisão de quedas
+
+1. Selecione uma câmera real e abra **Configuração da câmera → Postura e queda**.
+2. Confira **Revisar possíveis quedas com o Ollama**. A opção vem marcada. Salve a configuração e inicie a câmera.
+3. Confira o cartão **Monitoramento**. Quando o modelo está disponível, aparece **Ollama · aguardando movimento**. A simulação não consulta o Ollama.
+4. Para receber a imagem, ative **Anexar foto** no destino do Telegram. O filtro de quedas inclui os avisos da IA.
+
+O detector de postura avisa imediatamente ao atingir seus critérios. Se houver indícios de descida sem alerta, a revisão compara quatro quadros reduzidos, em ordem temporal. O painel gera **Possível queda · IA local** se o modelo indicar pessoa, descida abrupta e término no chão sem sinalizar dúvida. O resultado pode chegar com atraso. A foto corresponde ao final da sequência analisada.
+
+O servidor envia os quadros pela [API local do Ollama](https://docs.ollama.com/api/generate) em `127.0.0.1:11434`. Só uma revisão de queda é executada por vez. Se o modelo estiver ocupado ou indisponível, a análise de postura continua. Uma revisão inconclusiva não cancela alertas. Para interromper o uso do Ollama nessa câmera, desmarque a opção e salve.
+
+| O painel mostra | O que conferir |
+| --- | --- |
+| **Instale gemma3:4b** | Confira o nome exato em `ollama list` no servidor. |
+| **Ollama indisponível** | Confira `systemctl status ollama` e `curl http://127.0.0.1:11434/api/tags`. |
+| **Ollama ocupado** | Verifique a memória e os modelos carregados com `ollama ps`. Experimente uma câmera por vez. |
+| **Inconclusivo** | Confira se o chão e o corpo inteiro ficam visíveis, inclusive perto do sofá. |
+
+> [!TIP]
+> Valide o enquadramento com atividades normais e use gravações de teste para avaliar o detector. Evite provocar quedas reais. A simulação do painel permite verificar a interface sem disparar mensagens no Telegram.
+
 ## Enquadramento e veículos
 
 1. Em **Enquadramento**, ajuste a proporção exibida. A escolha fica neste navegador por posição, fonte e canal.
@@ -104,9 +121,7 @@ As duas primeiras posições começam em **Áreas**. As duas seguintes começam 
 4. Se mudar o enquadramento físico da câmera, revise as áreas.
 5. Ative **Registrar passagens na área pessoa** para registrar veículos em movimento. A aba **Veículos** mostra passagens e interações da câmera selecionada. A limpeza de registros após 30 dias ocorre na inicialização e ao registrar passagens.
 6. Para estimar marca, modelo e cor, instale o [Ollama](https://ollama.com/download/linux) no servidor e execute `ollama pull gemma3:4b`. Ative a opção de IA na câmera. O servidor usa a API local em `127.0.0.1:11434` para analisar um recorte do veículo estacionado por área ou em movimento na área pessoa. A opção ativa o registro de passagens. O processamento é assíncrono e pode exigir bastante memória e CPU. O tipo básico continua disponível sem Ollama. A estimativa pode errar ou chegar depois do alerta.
-7. Na área de veículo8. Na área de veículo, a pessoa precisa permanecer perto do veículo sem deslocamento significativo dos pés pelo tempo configurado. Comece com 3 segundos e ajuste conforme o movimento da rua. Uma passagem breve pode continuar gerando um alerta independente na área de pessoa. Proximidade não comprova contato.
-
-
+7. Na área de veículo, a pessoa precisa permanecer perto do veículo sem deslocamento significativo dos pés pelo tempo configurado. Comece com 3 segundos e ajuste conforme o movimento da rua. Uma passagem breve pode continuar gerando um alerta independente na área de pessoa. Proximidade não comprova contato.
 
 ## DVR Intelbras MHDX
 
@@ -130,16 +145,6 @@ Na câmera IP ou no canal de DVR ao vivo, clique em **Ouvir câmera**. O som com
 
 É preciso que o canal RTSP escolhido ofereça áudio e permita uma conexão adicional. Se o DVR enviar apenas vídeo, confira o microfone, as permissões e a opção de áudio do fluxo principal ou extra no gravador. Pode haver atraso em relação ao vídeo. O recurso não se aplica à simulação nem às webcams USB.
 
-## Histórico e dados locais
-
-O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
-
-As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
-
-O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o primeiro administrador. Em **Usuários**, consulte as contas e seus perfis, crie usuários ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e veículos e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
-
-O diretório `data/`, arquivos de ambiente, chaves e modelos estão excluídos do Git. Evite colocar segredos no código ou usar `git add -f`. Use uma conta de DVR limitada à visualização e mantenha a rede de câmeras privada.
-
 ## Telegram
 
 Os avisos são opcionais e vêm desativados. Entre como administrador e abra **Telegram**.
@@ -158,17 +163,50 @@ Ative **Anexar foto** por destino se desejar compartilhar o quadro inteiro do al
 
 Ative o aviso de conexão para receber uma mensagem após 60 segundos sem vídeo e outra quando a imagem voltar. Aplica-se a DVR, IP e USB do servidor enquanto o serviço estiver ativo. Não detecta desligamento do servidor inteiro.
 
+O servidor grava a configuração cifrada em `data/telegram.enc` com a mesma chave das câmeras. Sem esse arquivo, as variáveis legadas `TELEGRAM_ENABLED=1`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` continuam enviando apenas possíveis quedas. Ao salvar pelo painel, a configuração local passa a ter prioridade.
+
+## Atualizações
+
+Ao abrir o painel como administrador, retornar à aba, recuperar a conexão e a cada dois minutos com a página visível, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de 100 segundos. O aviso no canto superior direito permanece mesmo após fechar o pop-up. Clique nele para reabrir a atualização. Durante a sequência, o desenho de áreas ou outro diálogo, o pop-up aguarda o fim da atividade. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
+
+Se houver uma versão nova, clique em **Atualizar agora**. O processo baixa a tag oficial em uma pasta separada, valida a versão, instala dependências e executa testes enquanto o painel atual segue ativo. Na troca, o vídeo é interrompido e as sessões terminam. Se o novo serviço não responder à verificação inicial, o supervisor tenta reativar a versão anterior. Entre novamente para conferir a versão. O modo de desenvolvimento permite consultar versões, sem instalar pelo navegador.
+
+- Antes de atualizar, guarde uma cópia segura de `data/` e da chave indicada adiante. Reverter o código não reverte alterações de dados.
+- A pasta `.deploy/active` aponta para a versão em execução após a primeira atualização. As versões ficam em `.deploy/` e ocupam espaço em disco. O diretório original contém o supervisor e o instalador. Mudanças nesses componentes ou em pacotes do sistema podem exigir instruções adicionais nas notas da versão.
+- Para atualizar uma instalação antiga, mantenha a pasta, a conta do serviço e a chave. Não clone por cima de uma instalação existente.
+
+### Diagnóstico do servidor
+
+```bash
+sudo systemctl status monitoramento-inteligente --no-pager
+sudo journalctl -u monitoramento-inteligente -n 40 --no-pager
+```
+
+Para interromper ou retomar, use `sudo systemctl stop monitoramento-inteligente` ou `sudo systemctl start monitoramento-inteligente`.
+
 ## Administração e backup
 
 Em **Usuários**, escolha o perfil no cadastro ou altere o de outra conta. Mudanças encerram as sessões da conta alterada. Administradores têm acesso total. Rebaixe outro administrador antes de revogar seu acesso.
 
 Em **Backup e restauração**, salve o arquivo cifrado e guarde a chave `~/.config/monitoramento-inteligente/cameras.key` do usuário do serviço separadamente. A restauração exige a chave original, substitui câmeras, grupos, horários e Telegram e reinicia o monitoramento. Confira e reative os destinos. Contas, integração GitHub e históricos ficam fora do backup.
 
+## Acesso externo
+
+Para acesso fora da rede, prefira VPN ou túnel SSH. Não encaminhe a porta 8766 nem portas do gravador para a internet. Consulte [Acesso remoto](HTTPS.md).
+
+## Histórico e dados locais
+
+O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. As abas Eventos e Veículos acompanham a câmera selecionada, sem filtros manuais. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
+
+As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
+
+O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o primeiro administrador. Em **Usuários**, consulte as contas e seus perfis, crie usuários ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e veículos e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
+
+O diretório `data/`, arquivos de ambiente, chaves e modelos estão excluídos do Git. Evite colocar segredos no código ou usar `git add -f`. Use uma conta de DVR limitada à visualização e mantenha a rede de câmeras privada.
+
 ## Sugestões e erros
 
 O administrador configura uma vez o envio no painel **Sugestões**. Use um [token fine-grained](https://github.com/settings/personal-access-tokens/new) de uma conta com acesso ao repositório GeorgeHPD/glb-solutions, limitado a esse repositório e a Issues com leitura e escrita. A credencial é cifrada no servidor. Qualquer usuário autenticado pode publicar pelo formulário usando a identidade dessa conta. As publicações são públicas. Não envie informações pessoais ou credenciais.
-
-O servidor grava a configuração cifrada em `data/telegram.enc` com a mesma chave das câmeras. Sem esse arquivo, as variáveis legadas `TELEGRAM_ENABLED=1`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` continuam enviando apenas possíveis quedas. Ao salvar pelo painel, a configuração local passa a ter prioridade.
 
 ## Limitações da detecção
 
@@ -177,3 +215,24 @@ Em **Postura e queda**, um segundo modelo precisa detectar uma pessoa na posiç�
 O painel estima as posturas em pé, andando, sentado e deitado a partir dos pontos do corpo e do movimento dos pés. A regra experimental de queda procura uma descida rápida a partir da postura vertical e pelo menos 0,7 segundo de evidências de tronco baixo, horizontal ou diagonal. O caso diagonal exige maior deslocamento. A postura em pé precisa estar estável antes da descida. Outra regra experimental acompanha uma pessoa já sentada ou deitada. Se os ombros e o quadril descem juntos em pouco tempo e permanecem baixos por pelo menos 0,65 segundo, o sistema pode avisar mesmo com o tronco vertical. Essa regra considera o quadril no quinto inferior do quadro ao iniciar a confirmação. Depende do enquadramento, pode perder quedas mais distantes e pode confundir uma descida voluntária ao chão com queda. O retorno à altura anterior durante um segundo permite um novo alerta. Isso não comprova que a pessoa esteja bem. Uma pessoa já deitada pode ser classificada como deitada sem gerar um alerta de queda. Imagens muito escuras ou claras suspendem a análise.
 
 O modelo analisa uma pessoa por quadro. Pessoas parcialmente ocultas, quedas fora do campo de visão e ângulos desfavoráveis podem impedir a detecção. Deitar ou sentar rapidamente pode gerar falsos alertas. A simulação valida o fluxo de eventos, sem medir a precisão do modelo. Faça testes supervisionados com a câmera posicionada e ajuste o enquadramento. Este protótipo não substitui um sistema de emergência.
+
+## Execução manual para desenvolvimento
+
+Use Python 3.12 e as bibliotecas de vídeo do sistema. Para o Ubuntu 26.04 prefira o instalador acima. Na pasta do projeto:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
+
+No Windows, use `py -3.12 -m venv .venv`, ative com `.venv\Scripts\Activate.ps1` e execute os dois últimos comandos. Abra http://127.0.0.1:8766.
+
+## Publicação oficial e uso do código
+
+A publicação de atualizações fica com os mantenedores do repositório oficial. Uma alteração em outra cópia não muda as instalações. O canal estável usa publicações GitHub Releases com tag `vMAJOR.MINOR.PATCH` e o mesmo número, sem o prefixo v, no arquivo `VERSION`. Consulte os [termos de uso](LICENSE.md).
+
+---
+
+**GLB Solutions** · © George Luiz Batista · [Licença de uso](LICENSE.md) · [Versões oficiais](https://github.com/GeorgeHPD/glb-solutions/releases)

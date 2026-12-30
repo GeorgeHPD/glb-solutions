@@ -76,7 +76,7 @@
       <div class="metrics">
         <section><small>Estado atual</small><strong id="posture">Desligada</strong></section>
         <section><small>Movimento no quadro</small><strong id="motion">0%</strong></section>
-        <section><small>Monitoramento</small><strong id="detection">Inativa</strong></section>
+        <section><small>Monitoramento</small><strong id="detection">Inativa</strong><small id="review-status" hidden></small></section>
       </div>
       </div>
       <section class="panel timeline">
@@ -107,6 +107,10 @@
                 <option value="vehicle">Proximidade de veículo (legado)</option>
                 <option value="fall">Postura e queda</option>
               </select></label>
+              <div id="fall-options" hidden>
+                <label class="check"><input type="checkbox" id="fall-ai"> Revisar possíveis quedas com o Ollama</label>
+                <small>Analisa quatro quadros no servidor com gemma3:4b. O detector de postura continua ativo mesmo sem o modelo. Uma revisão pode levar alguns segundos.</small>
+              </div>
               <div id="zone-fields">
                 <div class="fields">
                   <label>Início<input id="begin" type="time" required></label>

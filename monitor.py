@@ -19,6 +19,7 @@ def settings(camera):
         "vehicle_zone": camera.get("vehicle_zone"),
         "areas": camera.get("areas", legacy(camera.get("zone",[0,0,1,1]),camera.get("vehicle_zone"))),
         "pause": camera.get("pause"),
+        "fall_ai": camera.get("fall_ai",True),
         "vehicle_ai": camera.get("vehicle_ai",False),
         "record_vehicles": camera.get("record_vehicles", False),
         "begin": camera.get("begin", "00:00"),
@@ -40,6 +41,8 @@ def validate(config):
     validate_pause(config["pause"])
     if config["vehicle_zone"] is not None:
         validate_zone(config["vehicle_zone"])
+    if type(config.get("fall_ai",True)) is not bool:
+        raise ValueError
     if type(config["record_vehicles"]) is not bool or type(config.get("vehicle_ai",False)) is not bool:
         raise ValueError
 

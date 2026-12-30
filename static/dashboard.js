@@ -75,6 +75,7 @@ function paintZone() {
   byId('dimensions').textContent = !video.hidden && natural ? video.naturalWidth + ' × ' + video.naturalHeight : '';
   const enabled = byId('mode').value !== 'fall';
   byId('area-total').textContent = enabled ? areas.length : 0;
+  byId('fall-options').hidden=enabled;
   byId('zone-fields').hidden = !enabled;
   byId('schedule').hidden = !enabled;
   byId('pause-fields').disabled = !enabled || !byId('pause-enabled').checked;
@@ -322,6 +323,7 @@ function fillForm() {
   byId('type').value = camera.type === 'browser' ? 'usb' : camera.type;
   areas = camera.areas;
   areaIndex = 0;
+  byId('fall-ai').checked=camera.fall_ai!==false;
   byId('vehicle-ai').checked=!!camera.vehicle_ai;
   byId('record-vehicles').checked = Boolean(camera.record_vehicles);
   for (const key of ['mode', 'begin', 'end', 'dwell']) byId(key).value = camera[key];
@@ -459,6 +461,8 @@ function render() {
   else if (status === 'Fora do horário') detection = 'Em espera';
   else if (camera.pause_name) detection = camera.areas.some(a=>a.kind==='pool') ? 'Somente piscina' : 'Pausa semanal';
   else if (camera.pending) detection = camera.mode === 'fall' ? 'Verificando queda' : 'Medindo permanência';
+  byId('review-status').hidden=!live || !camera.review_status;
+  byId('review-status').textContent=camera.review_status||'';
   byId('detection').textContent = live && camera.alerted ? alarmText(camera) : detection;
   byId('empty').textContent = camera.running ? (status === 'Conectando' || status.includes('Aguardando') || status.includes('Falha') ? status : 'Aguardando vídeo') : 'Inicie a câmera para visualizar o vídeo.';
   byId('connection').classList.toggle('warning', Boolean(camera.alerted));
@@ -611,6 +615,7 @@ byId('config').addEventListener('submit', async event => {
   body.mode = byId('mode').value;
   if(body.mode!=='fall') body.pause=scheduleValue();
   body.quality = Number(byId('quality').value);
+  body.fall_ai=byId('fall-ai').checked;
   body.vehicle_ai=byId('vehicle-ai').checked;
   body.record_vehicles = byId('record-vehicles').checked;
   body.begin = byId('begin').value;

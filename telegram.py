@@ -176,7 +176,7 @@ class Alerts:
                 if connection:
                     if not r.get("offline"):
                         continue
-                elif not r.get("all_events") and event["message"] != "Possível queda":
+                elif not r.get("all_events") and event["message"] not in ("Possível queda","Possível queda · IA local"):
                     continue
                 key = (r["id"],event["id"],event.get("channel"),event["message"])
                 if key not in self.last or event["message"] == "Possível queda":
