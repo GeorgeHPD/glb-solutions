@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GLB Solutions</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</head>
+<body data-admin="{{ '1' if admin else '0' }}" data-csrf="{{ csrf }}">
+  <div class="shell">
+    <nav class="sidebar" aria-label="Câmeras">
+      <div class="brand"><span class="mark">◉</span><strong>GLB Solutions</strong></div>
+      <button class="side-action" id="sequence">▶ Monitoramento sequencial</button>
+      <div class="nav-title">CÂMERAS</div>
+      <div id="camera-list"></div>
+      <button class="admin-only side-action" id="add-camera">＋ Adicionar câmera</button>
+      <button class="admin-only side-action" id="organize">Grupos</button>
+      <button class="admin-only side-action" id="telegram">Telegram</button>
+      <div class="account">
+        <strong>{{ username }}</strong><small>{{ "Administrador" if admin else "Visualizador" }}</small>
+        <button class="admin-only side-action" id="users">Usuários</button>
+        <button class="admin-only side-action" id="updates">Verificar atualizações</button>
+        <small>GLB Solutions · v{{ version }}</small>
+        <button class="side-action" id="logout">Sair</button>
+      </div>
+    </nav>
+    <main>
+      <h2 id="empty-list" hidden>Nenhuma câmera cadastrada</h2>
+      <header>
+        <div><div class="eyebrow"><span id="mode-label"></span></div><div class="headline"><h1 id="title">Câmera 1</h1><span id="title-alarm" class="alarm-icon" hidden aria-label="Alerta ativo">⚠</span></div></div>
+        <span class="badge" id="connection">Desligada</span>
+      </header>
+      <div id="alert-banner" role="alert" hidden></div>
+      <div id="pause-banner" hidden></div>
+      <div class="workspace">
+      <div class="analysis">
+      <section class="viewer">
+        <div class="viewer-head"><strong>Visualização ao vivo</strong><span id="source">Fonte</span></div>
+        <div class="framing"><label for="ratio">Enquadramento</label>
+          <select id="ratio"><option value="auto">Original</option><option value="wide">16:9</option><option value="classic">4:3</option></select>
+          <span id="dimensions"></span>
+        </div>
+        <div class="screen"><img id="feed" alt="Fluxo da câmera" hidden><div id="editor" hidden>
+          <svg width="100%" height="100%" aria-label="Contorno da área monitorada">
+            <path id="shade" fill-rule="evenodd" fill="#04112060"/>
+            <g id="outlines"></g><g id="handles"></g>
+          </svg>
+        </div><p id="empty">Inicie a câmera para visualizar o vídeo.</p>
+          <div id="intrusion" hidden role="alert"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z M12 9v5 M12 16v2"/></svg><span></span></div>
+        </div>
+        <div id="area-switch" hidden>
+          <div id="area-list"></div>
+          <button id="more-area">＋ Área</button>
+          <span id="guard-state" role="status"></span>
+        </div>
+        <div id="vehicle-hint" hidden></div>
+        <div id="zone-tools" hidden>
+          <strong id="point-count"></strong>
+          <span>Toque nos cantos em ordem. Arraste os pontos para ajustar. Toque numa linha para inserir outro ponto.</span>
+          <div><button id="zone-undo" class="secondary">Desfazer</button>
+            <button id="zone-clear" class="secondary">Recomeçar</button>
+            <button id="zone-save">Salvar área</button></div>
+        </div>
+        <div id="zone-message" role="status"></div>
+        <div class="controls"><span id="guidance"></span><button id="draw" class="secondary" hidden>Desenhar área</button><button id="adjust" class="secondary" hidden>Ajustar pontos</button><button id="remove-vehicle" class="secondary" hidden>Remover área</button><button id="start">Iniciar câmera</button><button class="secondary" id="stop">Parar</button></div>
+        <a class="admin-only" id="fall-trace" hidden download="diagnostico-queda.json">Baixar diagnóstico de queda · últimos 90 s · sem imagens ou áudio</a>
+      </section>
+      <div class="metrics">
+        <section><small>Estado atual</small><strong id="posture">Desligada</strong></section>
+        <section><small>Movimento no quadro</small><strong id="motion">0%</strong></section>
+        <section><small>Monitoramento</small><strong id="detection">Inativa</strong></section>
+      </div>
+      </div>
+      <section class="panel timeline">
+        <div class="side-tabs"><button id="events-tab" aria-pressed="true">Eventos</button><button id="vehicles-tab" aria-pressed="false">Veículos e placas</button></div>
+        <div id="vehicle-panel" hidden>
+          <div class="legend"><span>Carro</span><span>Moto</span></div>
+          <small id="reader-state"></small>
+          <small>Todas as câmeras · últimos 30 dias</small>
+          <p id="no-visits">Nenhuma passagem ou interação registrada.</p>
+          <ol id="visits"></ol>
+          <div class="pages"><button class="secondary" id="newer">Recentes</button><button class="secondary" id="older">Anteriores</button></div>
+        </div>
+        <div id="event-panel">
+        <h2>Eventos recentes</h2>
+        <div class="filters">
+          <select id="scope" aria-label="Filtrar câmeras"><option value="all">Todas as câmeras</option><option value="selected">Câmera atual</option></select>
+          <label class="check"><input type="checkbox" id="falls"> Só alertas</label>
+        </div>
+        <p id="history-warning" role="status" hidden>Histórico temporário. Falha ao salvar no disco.</p>
+        <p id="no-events">Nenhum evento neste filtro.</p><ol id="events"></ol>
+        </div>
+      </section>
+      </div>
+      <div class="details-grid">
+        <section class="panel">
+          <h2>Configuração da câmera</h2>
+          <form id="config">
+            <div class="rules">
+              <label>Regra de monitoramento<select id="mode">
+                <option value="area">Áreas · pessoa, veículo e piscina</option>
+                <option value="vehicle">Proximidade de veículo (legado)</option>
+                <option value="fall">Postura e queda</option>
+              </select></label>
+              <div id="zone-fields">
+                <div class="fields">
+                  <label>Início<input id="begin" type="time" required></label>
+                  <label>Fim<input id="end" type="time" required></label>
+                  <label>Permanência (s)<input id="dwell" type="number" min="1" max="300" required></label>
+                </div>
+                <small>Servidor agora <b id="clock"></b>. Horas iguais ativam a regra o dia todo.</small>
+                <label class="check"><input type="checkbox" id="read-plates"> Registrar passagens e tentar ler placas na área pessoa</label>
+                <button id="reset-zone" class="secondary" type="button">Expandir área selecionada para o quadro inteiro</button>
+              </div>
+            </div>
+            <div class="fields">
+              <label>Nome<input id="name" maxlength="60" required></label>
+              <label>Tipo de fonte<select id="type"><option value="simulation">Simulação</option><option value="usb">Câmera USB conectada</option><option value="rtsp">Câmera IP / RTSP</option><option value="intelbras">DVR Intelbras MHDX</option></select></label>
+            </div>
+            <div id="usb-fields" hidden>
+              <label>Câmera USB<select id="usb-device"><option value="">Selecione uma câmera</option></select></label>
+              <button class="secondary" type="button" id="refresh-usb">Detectar câmeras USB</button>
+              <p id="usb-feedback" role="status"></p>
+            </div>
+            <div id="ip-fields" hidden>
+              <div class="fields">
+                <label>IP ou nome de rede<input id="host" placeholder="192.168.1.100"></label>
+                <label>Porta RTSP<input id="port" type="number" min="1" max="65535" value="554"></label>
+                <label id="stream-field">Fluxo<select id="stream"><option>stream1</option><option>stream2</option></select></label>
+                <label>Usuário<input id="username" autocomplete="off"></label>
+                <label>Senha<input id="password" type="password" autocomplete="new-password" placeholder="Manter senha salva"></label>
+              </div>
+              <label class="check"><input type="checkbox" id="clear-password"> Limpar senha salva</label>
+              <button class="secondary" type="button" id="discover">Buscar equipamentos ONVIF</button>
+              <div id="results"></div>
+              <div id="dvr-fields" hidden>
+                <p>Escolha um canal do gravador. No MHDX 1208, comece pelos canais 1 a 8. Para ver outro canal ao mesmo tempo, use outra câmera na lateral com o mesmo IP do DVR.</p>
+                <div class="fields">
+                  <label>Canal do DVR<input id="channel" type="number" min="1" max="128" value="1"></label>
+                  <label>Fluxo do DVR<select id="subtype"><option value="0">Principal · detalhes</option><option value="1">Extra · menor tráfego</option></select></label>
+                </div>
+                <small id="input-resolution"></small>
+              </div>
+            </div>
+            <label>Qualidade do painel<select id="quality"><option value="60">Econômica</option><option value="80">Equilibrada</option><option value="92">Alta</option></select></label>
+            <small>Altera a compressão no navegador. A gravação no DVR permanece igual.</small>
+            <details id="schedule"><summary>Agenda da câmera</summary>
+      <label class="check"><input type="checkbox" id="pause-enabled"> Pausar alertas de rua semanalmente</label>
+      <fieldset id="pause-fields" hidden>
+        <label>Evento<input id="pause-label" maxlength="40" required></label>
+        <label>Dia<select id="pause-day">{% for day in ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'] %}<option value="{{ loop.index0 }}">{{ day }}</option>{% endfor %}</select></label>
+        <div class="actions"><label>Das<input id="pause-start" type="time" required></label><label>Até<input id="pause-end" type="time" required></label></div>
+      </fieldset>
+      <small>Usa o horário do servidor (<b id="server-time"></b>). Vídeo, piscina e detecção de quedas continuam ativos.</small>
+              <button type="button" class="secondary" id="save-schedule">Salvar só a agenda</button>
+              <small id="schedule-result" role="status"></small>
+            </details>
+            <button type="submit">Salvar configuração</button>
+            <p id="feedback" role="status"></p>
+          </form>
+        </section>
+      </div>
+      <footer>GLB Solutions · Análise local experimental</footer>
+    </main>
+  </div>
+  <div id="rotation-bar" hidden>
+    <strong>GLB Solutions</strong><span id="rotation-count"></span>
+    <button id="prev-feed" aria-label="Câmera anterior">‹</button>
+    <button id="hold-feed">Pausar</button>
+    <button id="next-feed" aria-label="Próxima câmera">›</button>
+    <button id="end-feed">Sair da sequência</button>
+  </div>
+  <dialog id="rotation-dialog">
+    <h2>Monitoramento sequencial</h2>
+    <form id="rotation-form">
+      <label>Segundos por câmera<input id="seconds" type="number" min="3" max="3600" value="30" required></label>
+      <small>Selecione grupos inteiros ou câmeras individuais. As câmeras sem vídeo serão puladas.</small>
+      <div id="rotation-options"></div>
+      <span id="rotation-error" role="status"></span>
+      <div class="actions"><button type="button" class="secondary" data-close>Cancelar</button><button>Iniciar sequência</button></div>
+    </form>
+  </dialog>
+  <dialog id="area-dialog">
+    <h2>Nova área</h2>
+    <form id="area-form">
+      <label>Tipo de área<select id="area-kind"><option value="person">Pessoa</option><option value="vehicle">Veículo</option><option value="pool">Piscina · experimental</option></select></label>
+      <label>Nome da área<input id="area-name" required maxlength="40"></label>
+      <p id="area-description"></p>
+      <div class="actions"><button type="button" class="secondary" data-close>Cancelar</button><button>Desenhar contorno</button></div>
+    </form>
+  </dialog>
+  <dialog id="organization" aria-labelledby="group-title">
+    <h2 id="group-title">Gerenciar grupos</h2>
+    <form id="organization-form">
+      <label>Grupo<select id="group-select"></select></label>
+      <label>Nome do grupo<input id="group-name" required maxlength="48" placeholder="Ex. Casa ou Sítio"></label>
+      <div class="actions"><strong>Câmeras</strong><button type="button" id="toggle-members" class="text-action">Marcar todas</button></div>
+      <div id="group-members"></div>
+      <small>Cada câmera pertence a um grupo. Desmarque para deixar a câmera sem grupo.</small>
+      <span id="org-error" role="status"></span>
+      <div class="actions"><button type="button" class="secondary" id="ungroup">Desagrupar</button><button type="button" class="secondary" data-close>Cancelar</button><button>Salvar grupo</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <h2 id="delete-title">Excluir câmera?</h2>
+    <p id="delete-detail"></p><p>O histórico e as gravações do DVR serão preservados.</p>
+    <span id="delete-error" role="alert"></span>
+    <div class="actions"><button type="button" class="secondary" data-close autofocus>Cancelar</button><button id="confirm-delete">Excluir câmera</button></div>
+  </dialog>
+  <dialog id="camera-dialog" aria-labelledby="camera-dialog-title">
+    <h2 id="camera-dialog-title">Adicionar câmera</h2>
+    <form id="add-form">
+      <label>Nome<input id="new-name" maxlength="60" required></label>
+      <label>Conexão<select id="new-source"></select></label>
+      <label id="new-channel-field" hidden>Canal do DVR<input id="new-channel" type="number" min="1" max="128" value="1" required></label>
+      <small>A câmera será adicionada desligada. Confira a configuração antes de iniciar.</small>
+      <span role="status" id="add-result"></span>
+      <div class="actions"><button type="button" class="secondary" data-close>Cancelar</button><button>Adicionar</button></div>
+    </form>
+  </dialog>
+  <dialog id="update-dialog" aria-labelledby="update-title">
+    <h2 id="update-title">Atualizações</h2>
+    <p>Versão instalada · {{ version }}</p>
+    <p id="update-message" role="status"></p>
+    <p id="update-status"></p>
+    <small id="update-warning" hidden>O vídeo será interrompido durante a reinicialização. Será preciso entrar novamente. Mantenha um backup de seus dados antes de instalar.</small>
+    <div class="actions"><button type="button" class="secondary" data-close>Fechar</button><button id="update-apply" hidden>Atualizar agora</button></div>
+  </dialog>
+  <dialog id="tg-dialog" aria-labelledby="tg-title">
+    <div class="actions"><h2 id="tg-title">Alertas no Telegram</h2><button type="button" class="secondary" data-close>Fechar</button></div>
+    <p>Escolha quais câmeras enviam alertas para cada conversa ou grupo.</p>
+    <div class="tg-layout">
+      <aside><button type="button" id="tg-new">＋ Novo destino</button><div id="tg-routes"></div></aside>
+      <form id="tg-form">
+        <label>Nome do destino<input id="tg-name" required maxlength="60" placeholder="Ex. Garagem do sítio"></label>
+        <details id="tg-help">
+          <summary>Como criar o bot e obter o token?</summary>
+          <ol>
+            <li>Abra o <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> oficial no Telegram e envie <b>/newbot</b>.</li>
+            <li>Escolha o nome do bot e um usuário único terminado em <b>bot</b>. Copie o token da resposta e cole abaixo. Mantenha o token em segredo.</li>
+            <li>Para uma conversa privada, abra seu bot e toque em Iniciar. Para um grupo, adicione seu bot ao grupo e permita o envio de mensagens.</li>
+          </ol>
+        </details>
+        <label>Bot<select id="tg-bot"></select></label>
+        <label id="tg-token-label">Token do bot<input type="password" autocomplete="new-password" id="tg-token" placeholder="Cole o token do BotFather"></label>
+        <details id="tg-link">
+          <summary>Vincular conversa ou grupo</summary>
+          <p>No privado, envie <b id="tg-code"></b> ao seu bot. Em um grupo, substitua <b>SeuBot</b> pelo usuário do bot e envie o comando abaixo em até 10 minutos.</p>
+          <code id="tg-command"></code>
+          <button type="button" class="secondary" id="tg-find">Localizar chat pelo código</button>
+        </details>
+        <div class="actions"><label>ID do chat<input id="tg-chat" placeholder="Automático ou manual"></label><button type="button" class="secondary" id="tg-test">Enviar teste</button></div>
+        <strong>Câmeras deste destino</strong>
+        <label class="check" id="tg-future-label"><input type="checkbox" id="tg-future"> Todas as câmeras atuais e futuras (configuração anterior)</label>
+        <div id="tg-cameras"></div>
+        <small>Marcar um grupo seleciona as câmeras atuais. A seleção acompanha a câmera mesmo se ela mudar de grupo.</small>
+        <label>Ocorrências<select id="tg-events"><option value="all">Todos os alertas · pessoa, veículo, piscina e queda</option><option value="fall">Somente possíveis quedas de postura</option></select></label>
+        <label class="check"><input type="checkbox" id="tg-enabled"> Ativar alertas neste destino</label>
+        <small>Somente texto com câmera, horário e ocorrência. Sem imagens, placas ou simulações.</small>
+        <div class="tg-footer"><span role="status" id="tg-result"></span>
+          <div class="actions"><button type="button" class="secondary" id="tg-delete">Excluir destino</button><button>Salvar destino</button></div>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="user-dialog" aria-labelledby="user-dialog-title">
+    <h2 id="user-dialog-title">Usuários</h2>
+    <p>O administrador do primeiro acesso gerencia câmeras, grupos, alertas e usuários.</p>
+    <p>Visualizadores podem assistir às câmeras, abrir grupos, usar a sequência e consultar eventos e placas. Não podem fazer alterações.</p>
+    <div id="viewer-list"></div>
+    <form id="user-form">
+      <label>Novo visualizador<input id="viewer" autocomplete="off" minlength="3" maxlength="40" required></label>
+      <label>Senha · mínimo 8 caracteres<input id="viewer-password" autocomplete="new-password" type="password" minlength="8" maxlength="128" required></label>
+      <span role="status" id="user-result"></span>
+      <div class="actions"><button type="button" class="secondary" data-close>Fechar</button><button>Criar visualizador</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

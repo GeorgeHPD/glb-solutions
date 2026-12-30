@@ -1,0 +1,164 @@
+# GLB Solutions
+
+Painel web para câmeras USB, IP RTSP e canais de DVR. Cada item da barra lateral tem nome, fonte, regras e áreas. O projeto começa com quatro posições e permite adicionar outras. O limite prático depende de CPU, memória, rede e conexões aceitas pelo gravador.
+
+## Instalar no Ubuntu 24.04 LTS · x86_64
+
+### 1. Cole este bloco no terminal do Ubuntu
+
+Use uma conta comum com sudo, internet e systemd. Não precisa de conta GitHub. Para uma instalação nova use uma pasta vazia.
+
+```bash
+sudo apt-get update && sudo apt-get install -y git ca-certificates &&
+git clone https://github.com/GeorgeHPD/glb-solutions.git "$HOME/glb-solutions" &&
+cd "$HOME/glb-solutions" && bash instalar.sh
+```
+
+Aguarde o download dos modelos e os testes. Se a instalação for interrompida, retome com `cd "$HOME/glb-solutions" && bash instalar.sh`. Não apague a pasta. O serviço inicia com o Ubuntu.
+
+### 2. Abra o endereço exibido pelo instalador
+
+Na mesma rede, acesse **https://IP_DO_UBUNTU:8766**. Use o endereço impresso no fim da instalação. O certificado local é autoassinado. Confira se a impressão digital SHA-256 exibida no navegador coincide com a do terminal antes de confiar no certificado. Se for diferente, interrompa o acesso.
+
+Digite o código de instalação exibido no terminal e crie o usuário administrador e a senha no navegador (mínimo de oito caracteres). O código só é necessário para o primeiro cadastro pela rede. Se perdeu o código, consulte `cat "$HOME/glb-solutions/data/setup-code"` no servidor antes de criar a conta.
+
+O instalador detecta o IPv4 privado da rota padrão. Para escolher outra interface ou refazer o certificado após mudança de endereço, execute `MONITOR_LAN=IP_PRIVADO bash instalar.sh` na pasta original. Mantenha o endereço reservado no roteador. Execute o instalador novamente antes de o certificado de um ano expirar. Sem IP privado, o painel fica restrito a http://127.0.0.1:8766 no próprio servidor.
+
+O instalador não abre o firewall nem altera o roteador. Se houver firewall, permita a porta TCP 8766 apenas para os clientes autorizados da rede. Para acesso remoto veja [HTTPS e acesso externo](HTTPS.md).
+
+### 3. Configure suas câmeras
+
+A câmera 1 começa em simulação. Confira os eventos, configure as fontes e inicie cada câmera real. Use a simulação para testar quedas. Para operação contínua, prefira câmeras IP ou USB conectadas ao servidor.
+
+## Atualizações
+
+A cada login de administrador, o painel consulta a última versão estável em [Releases](https://github.com/GeorgeHPD/glb-solutions/releases), com cache de até cinco minutos. **Verificar atualizações** força uma consulta. Só a versão do programa e os dados normais de uma conexão web são necessários para consultar o GitHub. Nenhuma imagem ou configuração das câmeras é enviada.
+
+Se houver uma versão nova, clique em **Atualizar agora**. O processo baixa a tag oficial em uma pasta separada, valida a versão, instala dependências e executa testes enquanto o painel atual segue ativo. Na troca, o vídeo é interrompido e as sessões terminam. Se o novo serviço não responder à verificação inicial, o supervisor tenta reativar a versão anterior. Entre novamente para conferir a versão. O modo de desenvolvimento permite consultar versões, sem instalar pelo navegador.
+
+- Antes de atualizar, guarde uma cópia segura de `data/` e da chave indicada adiante. Reverter o código não reverte alterações de dados.
+- A pasta `.deploy/active` aponta para a versão em execução após a primeira atualização. As versões ficam em `.deploy/` e ocupam espaço em disco. O diretório original contém o supervisor e o instalador. Mudanças nesses componentes ou em pacotes do sistema podem exigir instruções adicionais nas notas da versão.
+- Para atualizar uma instalação antiga, mantenha a pasta, a conta do serviço e a chave. Não clone por cima de uma instalação existente.
+
+### Diagnóstico do servidor
+
+```bash
+sudo systemctl status monitoramento-inteligente --no-pager
+sudo journalctl -u monitoramento-inteligente -n 40 --no-pager
+```
+
+Para interromper ou retomar, use `sudo systemctl stop monitoramento-inteligente` ou `sudo systemctl start monitoramento-inteligente`.
+
+## Publicação oficial e uso do código
+
+A publicação de atualizações fica com os mantenedores do repositório oficial. Uma alteração em outra cópia não muda as instalações. O canal estável usa publicações GitHub Releases com tag `vMAJOR.MINOR.PATCH` e o mesmo número, sem o prefixo v, no arquivo `VERSION`. Consulte os [termos de uso](LICENSE.md).
+
+## Execução manual para desenvolvimento
+
+Use Python 3.12. No Ubuntu 24.04, instale `python3`, `python3-venv` e as bibliotecas de vídeo do sistema. Na pasta do projeto:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python plates.py
+python app.py
+```
+
+No Windows, use `py -3.12 -m venv .venv`, ative com `.venv\Scripts\Activate.ps1` e execute os dois últimos comandos. Abra http://127.0.0.1:8766.
+
+## Acesso externo
+
+Para acesso fora da rede, prefira VPN ou túnel SSH. Não encaminhe a porta 8766 nem portas do gravador para a internet. Consulte [Acesso remoto](HTTPS.md).
+
+## Testar o painel
+
+A Câmera 1 inicia em simulação. Um alerta aparece periodicamente em Eventos recentes. Selecione outra posição na lateral para editar o nome e a fonte. Salve e clique em Iniciar câmera. As posições podem funcionar simultaneamente. Parar encerra a análise daquela fonte. A escolha de iniciar ou parar é restaurada na próxima execução.
+
+Selecione **Câmera USB conectada** para listar dispositivos do sistema e do navegador. A lista é atualizada a cada cinco segundos. O botão **Detectar câmeras USB** solicita a permissão do navegador para listar suas webcams. Escolha pelo nome e pela origem indicada, salve e inicie a câmera.
+
+Webcams do navegador exigem localhost ou HTTPS. O navegador envia quadros ao servidor para análise e a aba precisa permanecer aberta durante a transmissão. Câmeras do sistema são capturadas pela máquina que executa o servidor.
+
+## Grupos, agenda e monitoramento sequencial
+
+Em **Grupos**, escolha um grupo ou **Novo grupo**, informe o nome, marque as câmeras e salve. Desmarque câmeras para deixá-las soltas. Mover de outro grupo pede confirmação. **Desagrupar** mantém as câmeras. A lixeira ao lado de cada câmera remove o cadastro após confirmação e preserva o histórico e as gravações no DVR.
+
+Na configuração da câmera, abra **Agenda da câmera**. A opção **Pausar alertas de rua semanalmente** é individual por câmera e canal. A sugestão Feira, sexta-feira das 04h às 17h, vem desativada. Ao ativar e salvar, o horário local do servidor controla a pausa. Verifique o fuso com `timedatectl`. Um horário final anterior ao inicial abrange a madrugada seguinte. Durante a pausa, a câmera mantém o vídeo, sem alertas de pessoas, veículos ou registro de passagens. Piscinas e câmeras no modo Postura e queda continuam com a análise ativa.
+
+Para usar em um monitor, abra **Monitoramento sequencial**, marque grupos ou câmeras e escolha de 3 a 3600 segundos por imagem. O padrão é 30. As câmeras selecionadas e o intervalo ficam salvos por usuário no navegador. Confira a seleção após alterar grupos. Câmeras sem vídeo são puladas. A rotação só muda a imagem em exibição e preserva as análises em segundo plano. Use as setas, **Pausar**, **Retomar** e **Sair da sequência**. Se o navegador recusar a tela cheia, o painel ocupa a aba. A sessão de login continua com limite de 12 horas.
+
+## Áreas e alertas
+
+As duas primeiras posições começam em **Áreas**. As duas seguintes começam em **Postura e queda**. Para desenhar, selecione a regra Áreas e salve a configuração. Cada câmera ou canal mantém até 32 contornos independentes. Os anteriores são preservados. A primeira área pessoa usa o quadro inteiro até ser ajustada.
+
+- Clique em **＋ Área**, escolha um tipo, dê um nome único e desenhe de 3 a 64 pontos em ordem. O último se liga ao primeiro. Arraste os pontos e toque nas linhas para inserir novos pontos. Escolha **Salvar área**. Para editar ou remover, selecione a área por nome. Mantenha ao menos uma área. Se quiser monitorar apenas a piscina, adicione a piscina antes de remover a área padrão.
+- **Pessoa** usa o centro da base da caixa da pessoa. O alerta visual começa na entrada e o histórico considera o tempo de permanência. Um contador separado acompanha cada contorno. O sistema não identifica indivíduos.
+- **Veículo** acompanha uma vaga por contorno. A proximidade pode gerar alerta pelos dois lados, inclusive fora das áreas de pessoa. Movimento na imagem pode indicar possível interação. A câmera não comprova contato físico.
+- **Piscina** é um recurso experimental. Contorne a superfície da água. O painel alerta para presença no contorno, deslocamento rápido para baixo que pode indicar queda ou perda da detecção após presença. O horário de rua e a permanência não se aplicam. Reflexos, saltos, oclusões e pessoas sobrepostas podem gerar falsos alarmes e omissões. **Não detecta afogamento e não substitui supervisão direta e contínua.** Consulte as [orientações de prevenção do CDC](https://www.cdc.gov/drowning/prevention/index.html). Não simule acidentes na água.
+- **Postura e queda** segue uma pessoa com base no tronco e nas pernas. Possíveis quedas geram alertas.
+
+## Enquadramento, veículos e placas
+
+1. Em **Enquadramento**, ajuste a proporção exibida. A escolha fica neste navegador por posição, fonte e canal.
+2. Para as áreas de pessoa e veículo, defina horário e permanência em **Configuração da câmera**. Horas iguais cobrem o dia inteiro.
+3. Contorne o veículo incluindo seu centro. A indicação muda para **Veículo monitorado** após 2 segundos de detecção estável. A ausência por mais de 1,25 segundo suspende os alertas daquela vaga.
+4. Se mudar o enquadramento físico da câmera, revise as áreas.
+5. O registro de passagens com tentativa de leitura de placas fica desativado por padrão. Para habilitar, marque a opção na configuração da câmera e salve. O centro da base do veículo em movimento precisa passar pela área pessoa.
+6. Abra **Veículos e placas** para ver passagens e possíveis interações de todas as câmeras. Use **Anteriores** para consultar outros registros e **Recentes** para retornar à atualização automática. O leitor procura placas brasileiras antigas e Mercosul. Só mostra a placa após duas leituras coincidentes na mesma ocorrência. Distância, reflexos, baixa resolução e velocidade podem causar erros ou impedir a leitura. Confira antes de usar o resultado.
+
+Os modelos de [localização](https://github.com/ankandrew/open-image-models) e [leitura](https://github.com/ankandrew/fast-plate-ocr) são baixados por `python plates.py` (incluído em `instalar.sh`) e executados no servidor. O painel mantém metadados e placas em `data/vehicles.sqlite` por 30 dias, com limpeza na inicialização e periódica ao registrar passagens. Restrinja o acesso ao painel e à pasta de dados. Os recortes ficam em memória. Os registros de passagem e as placas ficam fora das mensagens do Telegram.
+
+## DVR Intelbras MHDX
+
+O leitor RTSP usa TCP por padrão e mantém apenas o quadro mais recente para análise. Quadros com grandes faixas de verde saturado são descartados por uma heurística. Se persistirem por 1,5 segundo, o leitor reabre a conexão. As novas tentativas aguardam 1, 2, 4, 8 e depois 10 segundos entre falhas. O histórico registra a interrupção e a recuperação. Durante a interrupção não há detecção. Se as falhas persistirem, experimente o fluxo Extra e compare com a imagem no próprio gravador.
+
+Em **Configuração da câmera**, selecione o canal uma vez. No MHDX 1208, use um canal disponível de 1 a 8. O formulário aceita até 128 para outros modelos. O painel mostra apenas o canal selecionado. Para ver dois canais ao mesmo tempo, use **Adicionar câmera → Usar DVR de…** e indique o outro canal. O servidor copia os dados de conexão sem devolver a senha ao navegador. Mudanças posteriores de senha devem ser aplicadas em cada posição. Cada canal mantém os dois desenhos quando você alterna na mesma posição. Um canal novo começa com a área pessoa no quadro inteiro.
+
+Selecione **DVR Intelbras MHDX** e informe o IP local do gravador, a porta RTSP (normalmente 554), a conta do DVR e o canal. Configure uma posição para cada canal desejado. A opção Principal usa subtype=0 e Extra usa subtype=1. O painel utiliza o caminho RTSP /cam/realmonitor com o canal escolhido. O painel mostra a resolução recebida. Em **Qualidade do painel**, escolha a compressão JPEG para o navegador. A prévia tem largura de até 960 pixels. O aplicativo não muda resolução, taxa de quadros, codec ou gravação do DVR. Consulte o [manual do MHDX](https://backend.intelbras.com/sites/default/files/2025-01/Manual_MHDX_1204_1208_1216_01-25_site%201%20%281%29.pdf).
+
+O servidor precisa alcançar o DVR pela rede. Se você usa somente o acesso Intelbras Cloud, verifique o modelo e a disponibilidade do IP local e da conta do gravador. O acesso pela nuvem precisa de uma integração específica e ainda não é suportado. Para acesso entre redes, use uma VPN. [Documentação HTTP/RTSP Intelbras](https://botminio.apps.intelbras.com.br/dvr/HTTP_API_V3_59_Intelbras.pdf)
+
+## Câmeras IP via RTSP
+
+No aplicativo Tapo, crie uma conta de câmera nas configurações avançadas. No painel, selecione Câmera IP / RTSP, informe o IP, a conta da câmera e a senha. A busca ONVIF procura dispositivos na rede local do servidor. Se a descoberta não retornar resultados, informe o IP manualmente. O fluxo padrão usa a porta 554 e o caminho stream1. Use stream2 para qualidade reduzida.
+
+O servidor e as câmeras precisam ter conectividade na rede local. A configuração usa RTSP para vídeo e descoberta ONVIF para localizar endereços. Recursos de áudio e alarme da câmera ainda não são acionados pelo painel. [Guia da TP-Link](https://www.tp-link.com/br/support/faq/2680/)
+
+## Histórico e dados locais
+
+O painel exibe mudanças de postura sustentadas, início e parada das câmeras, possíveis quedas e retorno à postura vertical. Use os filtros para ver todas as câmeras, a atual ou somente quedas. O histórico guarda os 200 eventos mais recentes em `data/events.json`. A hora corresponde ao relógio do servidor. O sistema não grava vídeo.
+
+As senhas de câmeras são cifradas com Fernet ao salvar. A primeira inicialização migra o arquivo anterior. A chave fica em `~/.config/monitoramento-inteligente/cameras.key` na conta que executa o programa. Guarde uma cópia segura da chave separada do backup de `data/`. A chave original é necessária para restaurar as câmeras. A proteção não cobre cópias anteriores, o acesso à conta do sistema ou a memória do serviço. Endereços e nomes ficam na configuração local. Em instalação nova, configure tudo do zero.
+
+O login usa hashes scrypt em `data/accounts.sqlite`. A configuração antiga `DASHBOARD_PASSWORD` foi substituída pelo cadastro local. O primeiro acesso local cria o único administrador. Em **Usuários**, consulte as contas e seus perfis, crie visualizadores ou revogue o acesso deles. Visualizadores podem navegar pelos grupos e usar o monitoramento sequencial. Eles veem todas as câmeras, eventos e placas e não podem configurar ou iniciar câmeras. Cada conta pode manter quatro sessões de até 12 horas. Reiniciar o serviço encerra as sessões. Use **Sair** em computadores compartilhados.
+
+O diretório `data/`, arquivos de ambiente, chaves e modelos estão excluídos do Git. Evite colocar segredos no código ou usar `git add -f`. Use uma conta de DVR limitada à visualização e mantenha a rede de câmeras privada.
+
+## Telegram
+
+Os avisos são opcionais e vêm desativados. Entre como administrador e abra **Telegram**.
+
+1. Clique em **Novo destino** e dê um nome à conversa. Para criar o bot, envie `/newbot` ao [BotFather](https://t.me/BotFather). Informe um nome e um usuário único terminado em `bot`. Cole o token apenas no painel. Também é possível usar o bot de um destino salvo. Cada destino guarda sua própria cópia do token.
+2. No privado, abra seu bot, toque em **Iniciar** e envie o código. Para um grupo, adicione o bot criado e envie o comando indicado em **Vincular conversa ou grupo**, substituindo SeuBot pelo usuário do bot. O código vale por dez minutos e só pode ser usado uma vez.
+3. Clique em **Localizar chat pelo código**. Caso o bot use webhook, outro serviço leia as mensagens ou haja muitas mensagens pendentes, informe o ID numérico manualmente. Clique em **Enviar teste** e confira o destino antes de ativar.
+4. Marque câmeras ou grupos e escolha as ocorrências. Marque **Ativar alertas neste destino** e clique em **Salvar destino**. Repita para outras conversas. Para interromper os envios a uma delas, desmarque a ativação e salve.
+
+Uma câmera pode avisar vários destinos. Marcar um grupo seleciona as câmeras atuais. Ao mudar uma câmera de grupo ou trocar o canal do DVR, revise os destinos, pois o vínculo acompanha o cadastro da câmera. Destinos de versões anteriores mantêm a seleção de todas as câmeras atuais e futuras até que você desmarque essa opção.
+
+Os alertas incluem câmera, canal do DVR quando disponível, horário e descrição da ocorrência de pessoa, veículo, piscina ou queda. Escolha nomes que possam ser compartilhados com o chat. Simulações, imagens e leituras de placa ficam de fora. Alertas idênticos por câmera e canal são limitados a um a cada 30 segundos. Falhas de rede ou excesso de envios simultâneos podem causar perda de avisos. Consulte o último estado de envio no menu Telegram.
+
+O servidor grava a configuração cifrada em `data/telegram.enc` com a mesma chave das câmeras. Sem esse arquivo, as variáveis legadas `TELEGRAM_ENABLED=1`, `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` continuam enviando apenas possíveis quedas. Ao salvar pelo painel, a configuração local passa a ter prioridade.
+
+## Limitações da detecção
+
+Em **Postura e queda**, um segundo modelo precisa detectar uma pessoa na posição do tronco em duas análises distintas. Com pouca luz, contraste baixo ou sobreposição a um veículo, são necessárias três confirmações e maior confiança. O rastreamento pode continuar por até 2,2 segundos durante uma perda breve de confirmação. Isso pode atrasar ou impedir a identificação, principalmente perto de veículos. A contagem de veículos é uma estimativa por quadro. “Pessoa não confirmada” não garante que o local esteja vazio.
+
+O painel estima as posturas em pé, andando, sentado e deitado a partir dos pontos do corpo e do movimento dos pés. A regra experimental de queda procura uma descida rápida a partir da postura vertical e pelo menos 0,7 segundo de evidências de tronco baixo, horizontal ou diagonal. O caso diagonal exige maior deslocamento. A postura em pé precisa estar estável antes da descida. Outra regra experimental acompanha uma pessoa já sentada ou deitada. Se os ombros e o quadril descem juntos em pouco tempo e permanecem baixos por pelo menos 0,65 segundo, o sistema pode avisar mesmo com o tronco vertical. Essa regra considera o quadril no quinto inferior do quadro ao iniciar a confirmação. Depende do enquadramento, pode perder quedas mais distantes e pode confundir uma descida voluntária ao chão com queda. O retorno à altura anterior durante um segundo permite um novo alerta. Isso não comprova que a pessoa esteja bem. Uma pessoa já deitada pode ser classificada como deitada sem gerar um alerta de queda. Imagens muito escuras ou claras suspendem a análise.
+
+O modelo analisa uma pessoa por quadro. Pessoas parcialmente ocultas, quedas fora do campo de visão e ângulos desfavoráveis podem impedir a detecção. Deitar ou sentar rapidamente pode gerar falsos alertas. A simulação valida o fluxo de eventos, sem medir a precisão do modelo. Faça testes supervisionados com a câmera posicionada e ajuste o enquadramento. Este protótipo não substitui um sistema de emergência.
+
+### Diagnóstico de postura
+
+No modo **Postura e queda**, o administrador pode clicar em **Baixar diagnóstico de queda** abaixo do vídeo. O link mostra a duração disponível. Baixe em até 90 segundos após a ocorrência. Parar e iniciar a mesma câmera preserva as amostras recentes. Trocar a fonte, mudar de modo ou reiniciar o servidor limpa o diagnóstico. O arquivo JSON contém tempos relativos, posições normalizadas de ombro e quadril, confirmação de presença, deslocamento e estágio da decisão. Não inclui imagens, áudio, IP ou nome da câmera. A janela de download utiliza somente dados recentes em memória. Guarde o arquivo com cuidado, pois descreve movimentos de pessoas.
+
+Para investigar uma falha anterior, use um trecho já existente do DVR com alguns segundos antes e depois da ocorrência. Não provoque quedas para testar. A fonte de simulação permite verificar o funcionamento dos alertas locais sem enviar mensagens.

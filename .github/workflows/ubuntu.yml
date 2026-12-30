@@ -1,0 +1,27 @@
+name: Instalação no Ubuntu
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  instalar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar instalação e serviço
+        run: |
+          set -eu
+          bash -n instalar.sh
+          bash -n prepare.sh
+          bash instalar.sh
+          sudo systemctl is-active monitoramento-inteligente
+          if test -f data/server.pem; then
+            curl --fail --cacert data/server.pem https://127.0.0.1:8766/login | grep -q 'Criar administrador'
+          else
+            curl --fail http://127.0.0.1:8766/login | grep -q 'Criar administrador'
+          fi

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ "Primeiro acesso" if setup else "Entrar" }} · GLB Solutions</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="access">
+  <main class="access-card">
+    <div class="brand"><span class="mark">◉</span><strong>GLB Solutions</strong></div>
+    <h1>{{ "Crie sua conta" if setup else "Entrar no painel" }}</h1>
+    <p>{{ "Primeiro acesso local. Esta conta será a administradora do servidor." if setup else "Use sua conta deste servidor." }}</p>
+    <form action="/login" method="post">
+      {% if setup and lan %}
+        <label>Código de instalação<input name="code" autocomplete="one-time-code" maxlength="64" required></label>
+        <small>Use o código mostrado no terminal do servidor ao terminar a instalação.</small>
+      {% endif %}
+      <label>Usuário<input name="name" autocomplete="username" minlength="3" maxlength="40" required autofocus></label>
+      <label>Senha<input type="password" name="password" autocomplete="{{ 'new-password' if setup else 'current-password' }}" maxlength="128" required></label>
+      {% if setup %}
+        <small>Use pelo menos 8 caracteres. Escolha uma senha diferente da senha do DVR.</small>
+        <label>Confirme a senha<input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+      {% endif %}
+      {% if error %}<strong class="danger" role="alert">{{ error }}</strong>{% endif %}
+      <button>{{ "Criar administrador" if setup else "Entrar" }}</button>
+    </form>
+  </main>
+</body>
+</html>
