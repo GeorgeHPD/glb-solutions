@@ -7,12 +7,16 @@ permissions:
   contents: read
 jobs:
   instalar:
+    if: github.repository == 'GeorgeHPD/glb-solutions'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Simular versão antiga no servidor temporário
+        if: github.event_name == 'workflow_dispatch'
+        run: echo '0.0.0' > VERSION
       - name: Validar instalação e serviço
         run: |
           set -eu
@@ -25,3 +29,9 @@ jobs:
           else
             curl --fail http://127.0.0.1:8766/login | grep -q 'Criar administrador'
           fi
+      - name: Atualizar pelo painel e verificar a conta
+        if: github.event_name == 'workflow_dispatch'
+        run: python3 .github/check_upgrade.py
+      - name: Diagnóstico do serviço
+        if: failure()
+        run: sudo journalctl -u monitoramento-inteligente -n 45 --no-pager
