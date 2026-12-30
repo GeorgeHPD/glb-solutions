@@ -34,8 +34,22 @@ if(admin){
     byId('server-stats').replaceChildren(
       card('Processador',unit(data.cpu)+'%',data.cores+' núcleos lógicos',data.cpu),
       card('Memória RAM',unit(data.ram)+'%',gb(data.ramAvailable)+' livres de '+gb(data.ramTotal),data.ram),
-      card('Disco de dados',unit(data.disk)+'%',gb(data.diskFree)+' livres',data.disk),
+      card('Volume de dados',unit(data.disk)+'%',gb(data.diskUsed)+' usados de '+gb(data.diskTotal),data.disk),
       card('Temperatura da CPU',data.temp==null?'—':unit(data.temp)+' °C',data.temp==null?'Sensor indisponível':'Maior leitura atual'));
+    const reserved=data.diskTotal-data.diskUsed-data.diskFree;
+    const physical=data.disks.length?'Discos associados ao volume (GB decimais) · '+
+      data.disks.map(bytes=>unit(bytes/1e9)+' GB').join(' + '):'Capacidade física indisponível';
+    byId('server-storage').textContent=physical+'. Volume da aplicação · '+gb(data.diskFree)+' disponíveis'+
+      (reserved>1048576?' e '+gb(reserved)+' reservados':'')+'. A porcentagem considera apenas o volume, que pode ocupar parte do disco.';
+    byId('server-processes').replaceChildren(...data.processes.map(proc=>{
+      const row=document.createElement('tr');
+      for(const value of [proc.name,proc.pid,unit(proc.cpu)+'%',unit(proc.rss/1048576)+' MiB']){
+        row.append(textElement('td',value));
+      }
+      return row;
+    }));
+    byId('server-load').textContent=(data.cpu>=90?'CPU alta nesta leitura. Compare várias leituras para confirmar se o uso persiste. ':'')+
+      (data.processes.length?'Amostra de 1 segundo · processos visíveis ao serviço. 100% equivale a todos os núcleos.':'Sem processos disponíveis para medição.');
     byId('server-model').textContent=data.model;
     byId('server-ai').replaceChildren(aiCard('Quedas',data.ai.falls),aiCard('Veículos',data.ai.vehicles));
     byId('server-streams').replaceChildren(...data.cameras.map(c=>{

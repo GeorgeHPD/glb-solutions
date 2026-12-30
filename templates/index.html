@@ -286,6 +286,10 @@
     <div class="actions"><div><div class="eyebrow">GLB SOLUTIONS · SISTEMA</div><h2 id="server-title">Desempenho do servidor</h2></div><button class="secondary" data-close>Fechar</button></div>
     <p id="server-refresh" role="status">Consultando servidor…</p>
     <div id="server-stats" class="stat-grid"></div>
+    <p id="server-storage"></p>
+    <h3>Top 5 processos por uso de CPU</h3>
+    <div class="perf-scroll"><table><thead><tr><th>Processo</th><th>PID</th><th>CPU total (%)</th><th>RAM residente</th></tr></thead><tbody id="server-processes"></tbody></table></div>
+    <p id="server-load"></p>
     <div class="actions"><h3>Ollama · gemma3:4b</h3><span id="server-model" class="badge"></span></div>
     <div id="server-ai" class="stat-grid"></div>
     <small>Últimas 100 consultas por categoria desde a inicialização. O tempo médio inclui falhas.</small>
