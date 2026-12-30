@@ -40,6 +40,19 @@ class GuardTests(unittest.TestCase):
             self.assertIsNone(self.guard.warning)
             self.assertFalse(self.rule.alerted)
 
+    def test_walk_by_and_different_people_do_not_combine(self):
+        for i in range(6):
+            self.tick(i/2,[self.car],[])
+        for i in range(13):
+            x=.01+i*.04
+            self.tick(3+i*.2,[self.car],[(x,.1,x+.13,.8)])
+            self.assertFalse(self.guard.confirmed)
+            self.assertIsNone(self.guard.warning)
+        for i in range(10):
+            p=self.close if i<5 else (.39,.1,.46,.8)
+            self.tick(7+i*.15,[self.car],[p])
+            self.assertFalse(self.guard.confirmed)
+
     def test_motion_inside_parked_vehicle(self):
         for i in range(6):
             self.tick(i/2,[self.car],[self.close])

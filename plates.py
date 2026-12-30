@@ -81,11 +81,13 @@ class Registry:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, stamp REAL, camera INTEGER,
                 name TEXT, channel INTEGER, kind TEXT, activity TEXT, plate TEXT)""")
             db.execute("CREATE INDEX IF NOT EXISTS visits_camera ON visits(camera,channel,id)")
+            db.execute("CREATE TABLE IF NOT EXISTS vehicle_names(plate TEXT PRIMARY KEY, description TEXT NOT NULL)")
         self.cleanup()
 
     def cleanup(self):
         with closing(sqlite3.connect(self.db, isolation_level=None)) as db:
             db.execute("DELETE FROM visits WHERE stamp < ?", (time.time() - 30*86400,))
+            db.execute("DELETE FROM vehicle_names WHERE plate NOT IN (SELECT plate FROM visits WHERE plate IS NOT NULL)")
         self.cleaned = time.monotonic()
 
     def add(self, camera, kind, activity):
@@ -96,11 +98,25 @@ class Registry:
             return db.execute("INSERT INTO visits VALUES(NULL,?,?,?,?,?,?,NULL)",
                               (time.time(), camera["id"], camera["name"], channel, kind, activity)).lastrowid
 
+    def name_vehicle(self, plate, description):
+        if not isinstance(plate, str) or not re.fullmatch("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}", plate):
+            raise ValueError("Placa inválida.")
+        if not isinstance(description, str) or len(description.strip()) > 60:
+            raise ValueError("Use até 60 caracteres.")
+        with closing(sqlite3.connect(self.db, isolation_level=None)) as db:
+            if not description.strip():
+                db.execute("DELETE FROM vehicle_names WHERE plate=?", (plate,))
+            elif not db.execute("""INSERT OR REPLACE INTO vehicle_names
+                    SELECT ?, ? WHERE EXISTS (SELECT 1 FROM visits WHERE plate=?)""",
+                    (plate, description.strip(), plate)).rowcount:
+                raise ValueError("Placa sem registro.")
+
     def page(self, before, camera_id, channel):
         with closing(sqlite3.connect(self.db, isolation_level=None)) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(
-                "SELECT * FROM visits WHERE camera=? AND channel IS ? AND id < ? AND stamp >= ? ORDER BY id DESC LIMIT 31",
+                """SELECT v.*, n.description FROM visits v LEFT JOIN vehicle_names n ON v.plate=n.plate
+                   WHERE v.camera=? AND v.channel IS ? AND v.id < ? AND v.stamp >= ? ORDER BY v.id DESC LIMIT 31""",
                 (camera_id, channel, before, time.time()-30*86400))]
 
     def submit(self, visit, crop):

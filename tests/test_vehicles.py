@@ -31,6 +31,25 @@ class VehicleTests(unittest.TestCase):
         from monitor import near_vehicle
         return self.rule.traffic.process(vehicles, people, now, image, image, near_vehicle, self.rule.config)
 
+    def test_vehicle_names_follow_confirmed_plate(self):
+        import sqlite3
+        from contextlib import closing
+        reg = self.registry
+        with self.assertRaises(ValueError):
+            reg.name_vehicle("ABC1D23", "Azul")
+        reg.add(self.camera, "Carro", "Passagem")
+        with closing(sqlite3.connect(reg.db, isolation_level=None)) as db:
+            db.execute("UPDATE visits SET plate='ABC1D23'")
+            reg.name_vehicle("ABC1D23", "Azul")
+            reg.add(self.camera, "Carro", "Passagem")
+            self.assertEqual([r["description"] for r in reg.page(100,1,5)], [None,"Azul"])
+            reg.name_vehicle("ABC1D23", "")
+            self.assertIsNone(reg.page(100,1,5)[1]["description"])
+            reg.name_vehicle("ABC1D23", "Azul")
+            db.execute("UPDATE visits SET stamp=0")
+            reg.cleanup()
+            self.assertFalse(db.execute("SELECT * FROM vehicle_names").fetchall())
+
     def test_parked_then_moving(self):
         for i in range(10):
             self.assertFalse(self.run_frame(i/10, [("Moto",(.2,.3,.4,.8))]))

@@ -106,6 +106,9 @@ As duas primeiras posições começam em **Áreas**. As duas seguintes começam 
 5. O registro de passagens com tentativa de leitura de placas fica desativado por padrão. Para habilitar, marque a opção na configuração da câmera e salve. O centro da base do veículo em movimento precisa passar pela área pessoa.
 6. Abra **Veículos e placas** para ver passagens e possíveis interações da câmera selecionada. Use **Anteriores** para consultar outros registros e **Recentes** para retornar à atualização automática. O leitor procura placas brasileiras antigas e Mercosul. Só mostra a placa após duas leituras coincidentes na mesma ocorrência. Distância, reflexos, baixa resolução e velocidade podem causar erros ou impedir a leitura. Confira antes de usar o resultado.
 
+7. Em **Nomear veículo**, o administrador pode associar modelo e cor a uma placa confirmada. A descrição aparece para todos nas leituras da mesma placa em qualquer câmera. Para apagar, use **Editar nome** e salve em branco. A limpeza local remove o nome quando o último registro expira. O sistema não deduz o modelo pela imagem.
+8. Na área de veículo, a pessoa precisa permanecer perto do veículo sem deslocamento significativo dos pés pelo tempo configurado. Comece com 3 segundos e ajuste conforme o movimento da rua. Uma passagem breve pode continuar gerando um alerta independente na área de pessoa. Proximidade não comprova contato.
+
 Os modelos de [localização](https://github.com/ankandrew/open-image-models) e [leitura](https://github.com/ankandrew/fast-plate-ocr) são baixados por `python plates.py` (incluído em `instalar.sh`) e executados no servidor. O painel mantém metadados e placas em `data/vehicles.sqlite` por 30 dias, com limpeza na inicialização e periódica ao registrar passagens. Restrinja o acesso ao painel e à pasta de dados. Os recortes ficam em memória. Os registros de passagem e as placas ficam fora das mensagens do Telegram.
 
 ## DVR Intelbras MHDX

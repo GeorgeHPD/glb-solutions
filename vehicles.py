@@ -75,6 +75,7 @@ class Traffic:
         self.first = self.seen = None
         self.near_since = self.last_near = None
         self.nearby_people = []
+        self.stays = []
         self.warning = self.guard_event = None
         self.confirmed = False
         self.interacted = False
@@ -100,14 +101,32 @@ class Traffic:
                 self.parked = box
         if not self.parked:
             return
-        self.nearby_people = [p for p in people if near(p,self.parked)]
-        if self.last_near is not None and now-self.last_near > .65:
+        # Track feet independently. A wider silhouette (e.g. a bag) or two
+        # successive pedestrians must not accumulate one shared dwell timer.
+        available = [s for s in self.stays if now-s[2] <= .65]
+        current = []
+        for person in people:
+            if not near(person,self.parked):
+                continue
+            x,y,r,b = person
+            foot = ((x+r)/2,b)
+            radius = max(.025,min(.10,(b-y)*.20))
+            match = min(available,key=lambda s:math.dist(s[0],foot),default=None)
+            if match and math.dist(match[0],foot) <= radius:
+                available.remove(match)
+                current.append((match[0],match[1],now,person))
+            else:
+                current.append((foot,now,now,person))
+        self.stays = current+available
+        settled = [s for s in current if now-s[1] >= config["dwell"]]
+        self.nearby_people = [s[3] for s in settled]
+        if not any(now-s[1]>=config["dwell"] for s in self.stays):
             self.near_since = self.warning = None
             self.confirmed = self.interacted = False
         if not self.nearby_people:
             return
         if self.near_since is None:
-            self.near_since = now
+            self.near_since = min(s[1] for s in settled)
             self.warning = "Pessoa próxima ao veículo"
         self.last_near = now
         if now-self.near_since < config["dwell"] or now-self.seen > .6:

@@ -29,11 +29,32 @@ let drag = null, draft = [], undo = [], saving = false;
 const modes = {area: 'Áreas monitoradas', vehicle: 'Proximidade de veículo', fall: 'Postura e queda'};
 const alarms = {area: 'Pessoa na área', vehicle: 'Pessoa próxima ao veículo', fall: 'Possível queda'};
 const editor = byId('editor');
-const video = byId('feed');
-video.addEventListener('error', () => {
-  // A próxima atualização reabre o MJPEG se o servidor ainda recebe vídeo.
-  feedId = null;
-});
+let video = byId('feed');
+const feedObserver=new ResizeObserver(()=>paintZone());
+function openFeed(key,id){
+  const old=video;
+  feedObserver.disconnect();
+  editor.hidden=true;
+  const next=new Image();
+  next.id='feed';
+  next.alt='Fluxo da câmera';
+  next.className='loading';
+  next.onload=()=>{
+    if(next!==video || feedId!==key)return;
+    next.onload=null;
+    next.className='';
+    paintZone();
+  };
+  next.onerror=()=>{
+    if(next===video){feedId=null;editor.hidden=true;}
+  };
+  feedId=key;
+  video=next;
+  old.replaceWith(next);
+  old.removeAttribute('src');
+  feedObserver.observe(next);
+  next.src='/stream/'+id+'?t='+Date.now();
+}
 
 const ratio = byId('ratio');
 let ratioKey = '';
@@ -42,6 +63,7 @@ ratio.onchange = () => {
   paintZone();
 };
 function paintZone() {
+  if(video.naturalWidth && video.classList.contains('loading'))video.className='';
   const key = 'ratio/' + feedId;
   if (key !== ratioKey) {
     ratioKey = key;
@@ -58,7 +80,7 @@ function paintZone() {
   byId('draw').hidden = !enabled || video.hidden;
   byId('area-switch').hidden = !enabled;
   const item = currentArea();
-  if (!item) return;
+  if (!item) { editor.hidden=true; return; }
   byId('vehicle-hint').hidden = !enabled;
   byId('vehicle-hint').textContent = (adding ? item.name+' · ' : '') + hints[item.kind];
   byId('adjust').hidden = !enabled || video.hidden || drawing;
@@ -82,7 +104,7 @@ function paintZone() {
   }
   byId('guard-state').textContent = adding ? 'Novo contorno' : camera?.live ?
     states[item.name]?.status || 'Aguardando análise' : 'Sem vídeo';
-  editor.hidden = !enabled || video.hidden || !video.naturalWidth;
+  editor.hidden = !enabled || video.hidden || !video.naturalWidth || video.classList.contains('loading');
   if (editor.hidden) return;
   const points = drawing ? draft : polygon(item.zone);
   const w = editor.clientWidth, h = editor.clientHeight;
@@ -257,8 +279,6 @@ editor.onpointercancel = event => {
   drag = null;
   paintZone();
 };
-video.onload = paintZone;
-new ResizeObserver(paintZone).observe(video);
 
 async function post(path, body = {}) {
   const response = await fetch(path, {
@@ -445,9 +465,7 @@ function render() {
   byId('listen').hidden=!live || !['rtsp','intelbras'].includes(camera.type) || !!rotation;
   if(audioKey && (audioKey!==streamKey || byId('listen').hidden)) stopAudio();
   if (live && feedId !== streamKey) {
-    feedId = streamKey;
-    byId('feed').src = '/stream/' + selected + '?t=' + Date.now();
-    byId('feed').hidden = false;
+    openFeed(streamKey,selected);
     byId('empty').hidden = true;
   } else if (!live && !video.hidden) {
     feedId = null;
@@ -863,7 +881,23 @@ async function readVisits() {
         ' · ' + new Date(entry.stamp*1000).toLocaleString('pt-BR');
       const plate = document.createElement(entry.plate ? 'code' : 'small');
       plate.textContent = entry.plate || 'Sem leitura confirmada';
+      if (entry.description) title.textContent = entry.description + ' · ' + title.textContent;
       row.append(title, detail, plate);
+      if (admin && entry.plate) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = entry.description ? 'Editar nome' : 'Nomear veículo';
+        edit.onclick = async () => {
+          const description = prompt('Nome para ' + entry.plate +
+            ' em todas as câmeras (modelo e cor, até 60 caracteres). Deixe vazio para remover.', entry.description || '');
+          if (description === null) return;
+          try {
+            await post('/api/vehicle-names', {plate:entry.plate, description});
+            readVisits();
+          } catch (error) { alert(error.message); }
+        };
+        row.append(' ', edit);
+      }
       list.append(row);
     }
     list.scrollTop = scroll;

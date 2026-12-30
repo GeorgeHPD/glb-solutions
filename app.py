@@ -173,6 +173,7 @@ class CameraWorker:
         self.camera = camera.copy()
         self.stop_event = threading.Event()
         self.frame = None
+        self.frame_ready = threading.Condition(lock)
         self.resolution = ""
         self.status = "Conectando"
         self.motion = 0
@@ -230,6 +231,7 @@ class CameraWorker:
                     face_box = None
                     while not self.stop_event.is_set():
                         now = time.monotonic()
+                        cycle_start = now
                         landmarks = None
                         image_warning = None
                         if simulation:
@@ -365,6 +367,7 @@ class CameraWorker:
                         if ok:
                             with lock:
                                 self.frame = encoded.tobytes()
+                                self.frame_ready.notify_all()
                                 self.status = state
                                 self.motion = motion
                                 self.area_states = detector.area_states if area else {}
@@ -377,7 +380,7 @@ class CameraWorker:
                             if interrupted and not self.stop_event.is_set():
                                 record_event(camera, "Vídeo restabelecido")
                                 interrupted = False
-                        self.stop_event.wait(0.08)
+                        self.stop_event.wait(max(.005, .08-(time.monotonic()-cycle_start)))
             except Exception as error:
                 if self.stop_event.is_set():
                     break
@@ -414,6 +417,7 @@ def stop_camera(camera_id, persist=True):
         worker = workers.pop(camera_id, None)
         if worker:
             worker.stop_event.set()
+            worker.frame_ready.notify_all()
             record_event(worker.camera, "Câmera parada")
         if persist:
             camera_for(camera_id)["enabled"] = False
@@ -482,6 +486,18 @@ def status():
                                  "alerted": workers[c["id"]].alerted if c["id"] in workers else False,
                                  "motion": workers[c["id"]].motion if c["id"] in workers else 0}
                                 for c in cameras], events=history, event_error=event_error, clock=time.strftime("%H:%M %Z"))
+
+
+@app.post("/api/vehicle-names")
+def name_vehicle():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify(error="Dados inválidos."), 400
+    try:
+        registry.name_vehicle(data.get("plate"), data.get("description"))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    return jsonify(ok=True)
 
 
 @app.get("/api/vehicles")
@@ -827,20 +843,25 @@ def listen(camera_id):
 @app.get("/stream/<int:camera_id>")
 def stream(camera_id):
     token = g.token
+    with lock:
+        worker = workers.get(camera_id)
+    if not worker:
+        return Response(status=404)
     def frames():
         last = None
         while accounts.lookup(token):
-            with lock:
-                worker = workers.get(camera_id)
-                frame = worker.frame if worker else None
-            if not worker:
-                return
+            with worker.frame_ready:
+                worker.frame_ready.wait_for(lambda: worker.stop_event.is_set() or
+                                            (worker.frame and worker.frame is not last),timeout=1)
+                if worker.stop_event.is_set():
+                    return
+                frame = worker.frame
             if frame and frame is not last:
                 last = frame
                 yield (b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
                        + str(len(frame)).encode() + b"\r\n\r\n" + frame + b"\r\n")
-            time.sleep(0.15)
-    return Response(frames(), mimetype="multipart/x-mixed-replace; boundary=frame")
+    return Response(frames(), mimetype="multipart/x-mixed-replace; boundary=frame",
+                    headers={"X-Accel-Buffering":"no"})
 
 
 if __name__ == "__main__":
