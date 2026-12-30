@@ -107,9 +107,18 @@ ollama pull gemma3:4b
 ### Revisão de quedas
 
 1. Selecione uma câmera real e abra **Configuração da câmera → Postura e queda**.
-2. Confira **Revisar possíveis quedas com o Ollama**. A opção vem marcada. Salve a configuração e inicie a câmera.
+2. Em **Nível de revisão de quedas com o Ollama**, escolha o nível por câmera. Salve a configuração e inicie a câmera. Para usar apenas na sala, selecione **Médio** nela e **Desligado** nas demais. A IA de veículos tem controle independente.
 3. Confira o cartão **Monitoramento**. Quando o modelo está disponível, aparece **Ollama · aguardando movimento**. A simulação não consulta o Ollama.
 4. Para receber a imagem, ative **Anexar foto** no destino do Telegram. O filtro de quedas inclui os avisos da IA.
+
+| Nível | Intervalo mínimo entre consultas por câmera | Limite por quadro da revisão |
+|---|---:|---:|
+| Desligado | Sem consultas de queda | — |
+| Baixo | 30 s | 256 × 192 |
+| Médio | 15 s | 320 × 240 |
+| Alto | 6 s | 416 × 312 |
+
+As consultas dependem de indícios de queda. Cada revisão compara quatro quadros. Níveis menores podem perder detalhes ou deixar de revisar episódios próximos. A configuração anterior é preservada como Alto ou Desligado. Os níveis não alteram a frequência do detector de postura nem a qualidade da captura do alerta.
 
 O detector de postura avisa imediatamente ao atingir seus critérios. Se houver indícios de descida sem alerta, a revisão compara quatro quadros reduzidos, em ordem temporal. O painel gera **Possível queda · IA local** se o modelo indicar pessoa, descida abrupta e término no chão sem sinalizar dúvida. O resultado pode chegar com atraso. A foto corresponde ao final da sequência analisada.
 

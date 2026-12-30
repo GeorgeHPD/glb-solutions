@@ -323,7 +323,7 @@ function fillForm() {
   byId('type').value = camera.type === 'browser' ? 'usb' : camera.type;
   areas = camera.areas;
   areaIndex = 0;
-  byId('fall-ai').checked=camera.fall_ai!==false;
+  byId('fall-ai').value=camera.fall_ai===false?'off':(camera.fall_level||'high');
   byId('vehicle-ai').checked=!!camera.vehicle_ai;
   byId('record-vehicles').checked = Boolean(camera.record_vehicles);
   for (const key of ['mode', 'begin', 'end', 'dwell']) byId(key).value = camera[key];
@@ -649,7 +649,8 @@ byId('config').addEventListener('submit', async event => {
   body.mode = byId('mode').value;
   if(body.mode!=='fall') body.pause=scheduleValue();
   body.quality = Number(byId('quality').value);
-  body.fall_ai=byId('fall-ai').checked;
+  body.fall_ai=byId('fall-ai').value!=='off';
+  if(body.fall_ai)body.fall_level=byId('fall-ai').value;
   body.vehicle_ai=byId('vehicle-ai').checked;
   body.record_vehicles = byId('record-vehicles').checked;
   body.begin = byId('begin').value;

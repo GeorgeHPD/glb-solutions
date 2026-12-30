@@ -114,8 +114,15 @@
                 <option value="fall">Postura e queda</option>
               </select></label>
               <div id="fall-options" hidden>
-                <label class="check"><input type="checkbox" id="fall-ai"> Revisar possíveis quedas com o Ollama</label>
-                <small>Analisa quatro quadros no servidor com gemma3:4b. O detector de postura continua ativo mesmo sem o modelo. Uma revisão pode levar alguns segundos.</small>
+                <label>Nível de revisão de quedas com o Ollama
+                  <select id="fall-ai">
+                    <option value="off">Desligado · somente detector de postura</option>
+                    <option value="low">Baixo · intervalo mínimo de 30 s</option>
+                    <option value="medium">Médio · intervalo mínimo de 15 s</option>
+                    <option value="high">Alto · intervalo mínimo de 6 s</option>
+                  </select>
+                </label>
+                <small>O detector de postura continua ativo. O Ollama só revisa indícios de queda. Níveis menores usam imagens reduzidas e podem deixar de revisar ocorrências próximas. As fotos dos alertas mantêm a qualidade configurada.</small>
               </div>
               <div id="zone-fields">
                 <div class="fields">

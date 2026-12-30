@@ -96,6 +96,25 @@ class ReviewTests(unittest.TestCase):
             response.status=503
             self.assertIn("indisponível",fall_ai.check_model())
 
+    def test_camera_levels(self):
+        for level,interval,width in (("low",30,256),("medium",15,320),("high",6,416)):
+            camera=settings(dict(id=3,fall_level=level))
+            validate(camera)
+            self.assertEqual(camera["fall_level"],level)
+            review=fall_ai.Review(level)
+            review.observe(0,self.frame,6,self.presence,self.detector,None)
+            self.assertEqual(review.samples[0][1].shape[1],width)
+            review.samples.clear()
+            review.last_request=0
+            review.observe(interval-.1,self.frame,6,self.presence,self.detector,None)
+            self.assertFalse(review.samples)
+            review.observe(interval,self.frame,6,self.presence,self.detector,None)
+            self.assertTrue(review.samples)
+        with self.assertRaises(ValueError):
+            validate(settings(dict(id=3,fall_level="invalid")))
+        self.assertEqual(settings(dict(id=3))["fall_level"],"high")
+        self.assertFalse(settings(dict(id=3,fall_ai=False))["fall_ai"])
+
     def test_option(self):
         camera=settings({"id":3})
         self.assertTrue(camera["fall_ai"])

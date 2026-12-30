@@ -88,8 +88,15 @@ def classify_recent(frames, queued_at):
     return classify(frames)
 
 
+# Minimum seconds between requests and frame bounds. The primary detector
+# and full-size alert images are independent of this secondary review.
+LEVELS = {"low":(30,256,192), "medium":(15,320,240), "high":(6,416,312)}
+
+
 class Review:
-    def __init__(self):
+    def __init__(self,level="high"):
+        self.interval,self.width,self.height=LEVELS[level]
+        self.last_request=float("-inf")
         self.samples = deque(maxlen=4)
         self.future = self.photo = None
         self.next_check = self.alert_until = self.motion_until = -1
@@ -134,7 +141,7 @@ class Review:
             self.status = "Ollama · aguardando movimento"
         if now >= self.next_check and self.status.startswith(("Ollama indisponível","Ollama ocupado")):
             self.status = "Ollama · aguardando movimento"
-        if now < self.next_check:
+        if now < max(self.next_check,self.last_request+self.interval):
             return
         if motion >= 3:
             self.motion_until = now + 1.2
@@ -146,7 +153,7 @@ class Review:
         if y is None and len(presence.people)==1 and presence.people[0][1]>=.48:
             y = presence.people[0][0][1]
         h,w = image.shape[:2]
-        scale = min(416/w,312/h)
+        scale = min(self.width/w,self.height/h)
         view = cv2.resize(image,(max(1,round(w*scale)),max(1,round(h*scale))))
         if self.samples and self.samples[-1][1].shape != view.shape:
             self.samples.clear()
@@ -173,7 +180,7 @@ class Review:
             self.photo = None
             self.status = "Ollama indisponível"
             return
-        self.started = now
-        self.next_check = now+6
+        self.started = self.last_request = now
+        self.next_check = now+self.interval
         self.status = "Ollama · analisando sequência"
         self.samples.clear()

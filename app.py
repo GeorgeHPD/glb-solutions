@@ -350,7 +350,7 @@ class CameraWorker:
             capture = None
             detector = monitor.AreaMonitor(self.camera, registry) if area else FallDetector()
             presence = PresenceGuard()
-            review = fall_ai.Review() if not area and self.camera.get("fall_ai",True) and self.camera["type"]!="simulation" else None
+            review = fall_ai.Review(self.camera.get("fall_level","high")) if not area and self.camera.get("fall_ai",True) and self.camera["type"]!="simulation" else None
             corrupt_since = None
             try:
                 camera = self.camera
@@ -407,7 +407,7 @@ class CameraWorker:
                                         detector.update(None, time.monotonic(), 1)
                                     with lock:
                                         if review:
-                                            review = fall_ai.Review()
+                                            review = fall_ai.Review(self.camera.get("fall_level","high"))
                                         self.status = "Aguardando vídeo do navegador"
                                         self.frame = None
                                         self.pending = False
@@ -503,7 +503,7 @@ class CameraWorker:
                         ai_alarm = False
                         if review:
                             if image_warning:
-                                review = fall_ai.Review()
+                                review = fall_ai.Review(self.camera.get("fall_level","high"))
                             else:
                                 evidence = review.observe(now,image,motion,presence,detector,torso)
                                 if evidence and not self.stop_event.is_set():
